@@ -1,0 +1,60 @@
+/* test */
+
+enum operator = add | minus;
+
+enum expr =
+    | binary: struct { op: operator, left: box(expr), right: box(expr) }
+    | unary: struct { op: operator, operand: box(expr) }
+    | literal: i32;
+
+func f(a: i32, b: i32) -> i32 = a + b;
+
+func eval(e: &expr) -> i32 {
+    match e {
+        case expr::binary {op, l, r} {
+            let left = eval(l.unbox());
+            let right = eval(l.unbox());
+            match op {
+                case operator::add {
+                    return left + right;
+                }
+                case operator::minus {
+                    return left - right;
+                }
+            }
+        }
+        case expr::unary {op, operand} {
+            if op == operator::add {
+                return - eval(operand.unbox());
+            } else panic();
+        }
+        case literal (val) {
+            return val;
+        }
+    }
+}
+
+// comment
+
+func main(x: int32) {
+    let e: expr = expr::binary {
+        operator::add,
+        box(expr::unary {
+            operator::minus, 
+            box(expr::literal{ x })
+        }),
+        box(expr::binary {
+            operator::minus,
+            box(expr::literal{x}),
+            box(expr::unary {
+                operator::minus,
+                box(expr::literal{x})
+            })
+        })
+    };
+
+    print("evaluaion result:\"{}\"", f(eval(e), g(f)));
+    return x;
+}
+
+/* comment */
