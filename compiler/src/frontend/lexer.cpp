@@ -12,13 +12,18 @@
 namespace frontend {
 
     struct comptime_string_hasher {
-        constexpr uint64_t operator()(std::string_view view) const {
-            uint64_t h = 2166136261u;
-            for(auto c: view){
-                auto b = static_cast<uint8_t>(c);
-                h = b + (h << 6) + (h << 16) - h;
+        constexpr uint64_t operator()(std::string_view view) const { 
+            uint32_t h = 0;
+            for (unsigned char c : view) {
+                h += c;
+                h += h << 10;
+                h ^= h >> 6;
             }
+            h += h << 3;
+            h ^= h >> 11;
+            h += h << 15;
             return h;
+
         }
     };
 
@@ -32,8 +37,10 @@ namespace frontend {
 
     void _debug_print_keyword_table() {
         std::println("keyword table: ");
+        int i = 0;
         for(const auto& pair: keyword_token_table.table()) {
-            std::println("{} : \"{}\" {} ({})", keyword_token_table.hasher()(pair.first), pair.first, static_cast<uint32_t>(pair.second), pair.second);
+            std::println("{} {} : \"{}\" {} ({})", i, keyword_token_table.hasher()(pair.first) % (decltype(keyword_token_table)::size), pair.first, static_cast<uint32_t>(pair.second), pair.second);
+            i++;
         }
     } 
 
