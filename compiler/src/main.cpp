@@ -77,6 +77,8 @@ int main(int argc, char** argv) {
         std::println("({},{},{}): \"{}\"", entry.offset, entry.length, entry.hash, str);
     });
 
+    frontend::_debug_print_keyword_table();
+
     std::println("elapsed time: {} ns", duration);
     return 0;
 }

@@ -281,6 +281,8 @@ namespace frontend {
             return static_cast<bool>(result);
         }
     };
+
+    void _debug_print_keyword_table();
 }
 
 template<>

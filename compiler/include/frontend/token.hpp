@@ -178,6 +178,8 @@ namespace frontend {
             {"string", token_type::string},
     };
 
+    constexpr size_t keyword_count = sizeof(keyword_pair_list) / sizeof(keyword_pair_list[0]);
+
     constexpr std::string_view get_string(token_type t) {
         switch(t) {
             using enum token_type;

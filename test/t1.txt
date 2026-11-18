@@ -7,8 +7,39 @@ enum expr =
     | unary: struct { op: operator, operand: box(expr) }
     | literal: i32;
 
-func f(a: i32, b: i32) -> i32 = a + b;
+enum stmt =
+    | expression: expr
+    | cond: struct { cond: expr, then_branch: box(stmt), else_branch: box(stmt)?}
+    | loop: struct { cond: expr, latch: box(stmt), body: box(stmt)}
+    | block: vector<stmt>;
 
+func execute(s: &stmt) {
+    match s {
+        case expression(expr) {
+            eval(expr);
+        }
+        case cond {cond,then_branch,else_branch} {
+            if eval(expr) {
+                execute(then_branch.unbox());
+            } else {
+                execute(else_branch.unbox());
+            }
+        }
+        case loop {cond, body, latch } {
+            while(eval(cond)) {
+                execute(body.unbox());
+                execute(latch.unbox());
+            }
+        }
+        case block (ss) {
+            for &s in ss {
+                execute(s);
+            }
+        }
+    }
+}
+
+func f(a: i32, b: i32) -> i32 = a + b;
 func eval(e: &expr) -> i32 {
     match e {
         case expr::binary {op, l, r} {
@@ -35,7 +66,6 @@ func eval(e: &expr) -> i32 {
 }
 
 // comment
-
 func main(x: int32) {
     let e: expr = expr::binary {
         operator::add,

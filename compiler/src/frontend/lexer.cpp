@@ -5,8 +5,37 @@
 #include <functional>
 #include <limits>
 #include <utility>
+#include <print>
+
+#include "comptime.hpp"
 
 namespace frontend {
+
+    struct comptime_string_hasher {
+        constexpr uint64_t operator()(std::string_view view) const {
+            uint64_t h = 2166136261u;
+            for(auto c: view){
+                auto b = static_cast<uint8_t>(c);
+                h = b + (h << 6) + (h << 16) - h;
+            }
+            return h;
+        }
+    };
+
+    constexpr auto keyword_token_table 
+        = comptime::dict<std::string_view, token_type, comptime_string_hasher, keyword_count>
+            (
+                keyword_pair_list,
+                { std::string_view{} , token_type::unknown },
+                comptime_string_hasher{}
+            );
+
+    void _debug_print_keyword_table() {
+        std::println("keyword table: ");
+        for(const auto& pair: keyword_token_table.table()) {
+            std::println("{} : \"{}\" {} ({})", keyword_token_table.hasher()(pair.first), pair.first, static_cast<uint32_t>(pair.second), pair.second);
+        }
+    } 
 
     template<char... C>
     constexpr bool is_one_of(char c) {
@@ -155,15 +184,20 @@ namespace frontend {
 
     lexer_result<source_token> lexer::scan_keyword() {
         size_t off = cursor;
+        /*
         for(const auto& pair: keyword_pair_list) {
             auto [word, type] = pair;
             if(advance_if_string_matches(starts_with_fn(word.data()))) {
                 return source_token { off, word.size(), type };
             }
-        }
+        }*/
         consume_while([](char c) { return std::isalnum(c) || c == '_'; });
         size_t len = cursor - off;
         std::string_view view = src.src.substr(off, len);
+        
+        auto type = keyword_token_table.lookup(view);
+        if(type) return source_token { off, len, *type};
+        
         auto ref = pool.add_entry(view);
         return source_token::identifier(off, len, ref);
     }
