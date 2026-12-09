@@ -1,0 +1,62 @@
+data TokenKind free =
+    Add + Sub + Mul + Div
+    + Int(i64)
+
+data Token free {
+    kind: TokenKind
+    loc: usize * usize
+}
+
+impl Token {
+    fn new(kind: TokenKind, pos: usize, line: usize) Self
+        = .{ .kind = kind, .loc = loc }
+    fn is_op(&self) bool 
+        = match self.kind {
+            .Int(_) -> false
+            _ -> true
+        }
+    fn is_number(&self) bool = !self.is_op()
+}
+
+data BinaryOp free := Add + Sub + Mul + Div
+data UnaryOp free := Minus
+
+data<'r> Expr =
+    Binary(BinaryOp, &'r own Expr, &'r own Expr)
+    + Unary(UnaryOp, &'r own Expr)
+    + Int(i64)
+
+impl<'r> Expr<'r> {
+    fn eval(self) i64 
+        post free(self)
+        = match self {
+            .Binary(op, l, r) -> {
+                l := l.eval()
+                r := r.eval()
+                = match op {
+                        .Add -> l + r
+                        .Sub -> l - r
+                        .Mul -> l * r
+                        .Div -> l / r
+                    }
+            }
+            .Binary(op, r) -> - r.eval()
+            .Int(i) -> i
+        }
+}
+
+fn main() {
+    let a = new own Expr.Binary(
+            BinaryOp.Add, 
+            new own Expr.Int(0), 
+            new own Expr.Int(1)
+        )
+    let b = new own Expr.Unary(UnaryOp.Minus, a)
+    let c = b.eval()
+    println(c)
+}
+
+Token {
+    .kind = .Add
+    .loc = (1,1)
+}

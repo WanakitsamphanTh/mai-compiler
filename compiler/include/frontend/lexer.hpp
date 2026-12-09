@@ -1,6 +1,7 @@
 #pragma once
 #include "frontend/token.hpp"
 #include "common.hpp"
+#include "token.hpp"
 #include <cstdint>
 #include <string_view>
 #include <expected>
@@ -42,7 +43,8 @@ namespace frontend {
     enum class wrong_numeric_format_reason {
         no_digits_after_base_prefix,
         no_digits_after_decimal_point,
-        integer_suffix_after_non_integer,
+        not_integer_suffix,
+        not_float_suffix,
         floating_suffix_after_nondecimal,
         invalid_suffix
     };
@@ -55,8 +57,10 @@ namespace frontend {
                 return "no_digits_after_base_prefix";
             case wrong_numeric_format_reason::no_digits_after_decimal_point:
                 return "no_digits_after_decimal_point";
-            case wrong_numeric_format_reason::integer_suffix_after_non_integer:
-                return "integer_suffix_after_non_integer";
+            case wrong_numeric_format_reason::not_integer_suffix:
+                return "not integer suffix";
+            case wrong_numeric_format_reason::not_float_suffix:
+                return "not float suffix";
             case wrong_numeric_format_reason::invalid_suffix:
                 return "invalid_suffix";
             default: return "ivalid reason code";
@@ -115,13 +119,21 @@ namespace frontend {
         union lexer_error_ctx {
             uint32_t offset;
             wrong_numeric_format_ctx wrong_numeric_format;
+            const char* fn;
         } ctx;
         lexer_error_type type;
         static_assert(std::is_trivial_v<lexer_error_ctx>, "lexer_error::lexer_error_ctx is not trivial!");
     
-        static constexpr lexer_error unimplemented() {
+        static constexpr lexer_error unknown() {
+            lexer_error err;
+            err.type = lexer_error_type::unknown;
+            return err;
+        }
+        
+        static constexpr lexer_error unimplemented(const char* fn) {
             lexer_error err;
             err.type = lexer_error_type::unimplemented_error;
+            err.ctx.fn = fn;
             return err;
         }
         static constexpr lexer_error unknown_character(size_t off) {
@@ -162,6 +174,10 @@ namespace frontend {
     template<class T>
     using lexer_result = std::expected<T, lexer_error>;
 
+    struct decimal_token;
+    struct floating_token;
+    struct sci_notation_token;
+
     class lexer {
         source_file src;
         std::vector<source_token> tokens;
@@ -199,8 +215,22 @@ namespace frontend {
     private:
         lexer_result<source_token> next();
         lexer_result<source_token> scan_symbol();
-        lexer_result<source_token> scan_keyword();
-        lexer_result<source_token> scan_numeric();
+        auto scan_keyword_if() -> lexer_result<std::tuple<std::optional<source_token>, uint32_t, uint32_t>>;
+        lexer_result<source_token> scan_keyword_or_id();
+        lexer_result<source_token> scan_numeral();
+
+        lexer_result<source_token> scan_bin_literal();
+        lexer_result<source_token> scan_hex_literal();
+        lexer_result<source_token> scan_oct_literal();
+        lexer_result<integer_type> scan_int_suffix();
+        lexer_result<floating_type> scan_float_suffix();
+        lexer_result<source_token> scan_float(decimal_token);
+        lexer_result<source_token> scan_scientific(decimal_token, decimal_token);
+
+        lexer_result<source_token> parse_float(floating_token, floating_type);
+        lexer_result<source_token> parse_sci_notation(sci_notation_token, floating_type);
+        
+
         lexer_result<source_token> scan_string_literal();
         lexer_result<source_token> scan_byte_literal();
         
@@ -316,18 +346,6 @@ struct std::formatter<frontend::src_lexer_error> {
                     pos.pos,
                     src.src[e.ctx.offset]
                 );
-            case frontend::lexer_error_type::unterminated_string:
-            case frontend::lexer_error_type::unterminated_comment:
-            case frontend::lexer_error_type::unknown:
-                pos = src.get_line_and_pos(e.ctx.offset);
-                return std::format_to(
-                    ctx.out(),
-                    "(\"{}\", offset: {}, line: {}, pos: {})",
-                    frontend::get_string(e.type),
-                    e.ctx.offset,
-                    pos.line,
-                    pos.pos
-                );
             case frontend::lexer_error_type::wrong_numeric_format:
                 pos = src.get_line_and_pos(e.ctx.wrong_numeric_format.offset);
                 return std::format_to(
@@ -340,7 +358,26 @@ struct std::formatter<frontend::src_lexer_error> {
                     pos.pos,
                     get_string(e.ctx.wrong_numeric_format.reason)
                 );
-            default: return std::format_to(ctx.out(), "invalid error code");
+            case frontend::lexer_error_type::unimplemented_error:
+                return std::format_to(
+                    ctx.out(),
+                    "(\"{}\", function: \"{}\")",
+                    frontend::get_string(e.type),
+                    e.ctx.fn
+                );
+            case frontend::lexer_error_type::unterminated_string:
+            case frontend::lexer_error_type::unterminated_comment:
+            case frontend::lexer_error_type::unknown:
+            default:
+                pos = src.get_line_and_pos(e.ctx.offset);
+                return std::format_to(
+                    ctx.out(),
+                    "(\"{}\", offset: {}, line: {}, pos: {})",
+                    frontend::get_string(e.type),
+                    e.ctx.offset,
+                    pos.line,
+                    pos.pos
+                );
         }
     }
 };

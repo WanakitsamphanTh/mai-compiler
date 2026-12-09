@@ -1,0 +1,59 @@
+decl ::= import_decl | const_decl | static_decl | fn_decl | struct_decl
+import_decl ::= "import" id ";"
+const_decl ::= "const" id ":" type_symbol "=" expr ";"
+static_decl ::= "static" id ":" type_symbol "=" expr ";"
+fn_decl ::= "fn" id generic "(" parameter ["," parameter]*")" "->" type_symbol block
+struct_decl ::= "struct" id generic "{" field* "}"
+generic ::= "<" generic_param+ ">"
+generic_param ::= id [":" type_symbol]
+
+stmt ::= for_loop | while_loop | if | match | let_decl | const_decl | static_decl | expr 
+        | return ";" | break ";" | continue ";"
+expr ::= for_loop | while_loop | if | match | formula_expr
+
+return ::= "return" [formula_expr]? ["if" formula_expr]?
+break ::= "break" [formula_expr]? ["if" formula_expr]?
+continue ::= "continue" [formula_expr]? ["if" formula_expr]?
+
+for_loop ::= "for" id "in" formula_expr block
+while_loop ::= while formula_expr block
+loop ::= "loop" block
+if ::= "if" formula_expr block ["else" [if | block]]?
+match ::= "match" formula_expr "{" arm+ "}"
+arm ::= "_" | formula_expr "=>" [expr "," | block]
+
+formula_expr ::= equality
+or ::= and ["or" or]?
+and ::= not ["and" and]?
+not ::= ["not"]? equality
+equality ::= comparison [ ["==" | "!="] comparison]?
+comparison ::= term [["<" | "<=" | ">" | ">="] term]?
+term ::= factor ["+" | "-"] term
+factor ::= unary ["*" | "/"] factor
+unary ::= group | name | call | access | index | deref | ref | "-" unary | namespace_access
+namespace_access ::= name "::" [namespace_access | name]
+group ::= "(" formula_expr ")"
+call ::= unary "(" formula_expr ["," formula_expr] ")"
+access ::= unary "." [name | call]
+index ::= unary "[" formula_expr "]"
+deref ::= "*" unary
+ref ::= "&" unary
+name ::= unary ["::<" formula_expr ["," formula_expr]+ ">"]?
+
+parameter ::= id ":" type_symbol
+type_symbol ::= id | "&" ["var" "raw"] type_symbol | type_symbol "[" expr "]"
+
+block ::= "{" stmt* tail? "}"
+tail ::= tail_expr | tail_stmt
+tail_expr ::= formula_expr
+tail_stmt ::= for_loop | while_loop | if | return | break | continue
+
+operator precedence
+    or
+    and
+    not
+    == !=
+    < <= > >=
+    binary + -
+    binary * /
+    unary - * &

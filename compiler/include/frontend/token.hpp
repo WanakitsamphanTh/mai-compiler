@@ -11,7 +11,7 @@
 namespace frontend {
     enum class token_type: uint32_t {
         // declaration keywords
-        word_func, word_kind, word_enum, word_struct,
+        word_fn, word_kind, word_enum, word_struct,
         word_let, word_var,
 
         // control keywords
@@ -80,15 +80,15 @@ namespace frontend {
     
     enum class integer_type: uint32_t {
         invalid = 0, i8, i16, i32, i64,
-        u8, u16, u32, u64
+        u8, u16, u32, u64, unspecified
     };
 
     enum class floating_type: uint32_t {
-        invalid = 0, f32, f64
+        invalid = 0, f32, f64, unspecified
     };
 
     enum class string_ref_type: uint32_t {
-        invalid = 0, pool_ref
+        invalid = 0, pool_ref, unspecified
     };
 
     struct source_token {
@@ -131,13 +131,13 @@ namespace frontend {
             return type >= token_type::word_if && type <= token_type::word_break;
         }
         bool is_declaration_keyword() const {
-            return type >= token_type::word_func && type <= token_type::word_var;
+            return type >= token_type::word_fn && type <= token_type::word_var;
         }
     };
 
     constexpr std::pair<std::string_view, token_type> keyword_pair_list[] = {
             // declaration
-            {"func", token_type::word_func },
+            {"fn", token_type::word_fn },
             {"kind", token_type::word_kind },
             {"enum", token_type::word_enum },
             {"struct", token_type::word_struct },
@@ -184,7 +184,7 @@ namespace frontend {
         switch(t) {
             using enum token_type;
             // declaration
-                case word_func: return "word_func";
+                case word_fn: return "word_fn";
                 case word_kind: return "word_kind";
                 case word_enum: return "word_enum";
                 case word_struct: return "word_struct";
@@ -281,12 +281,66 @@ struct std::formatter<frontend::token_type> {
     }
 };
 
+
+template<>
+struct std::formatter<frontend::integer_type> {
+    constexpr auto parse(std::format_parse_context& ctx) {
+        return ctx.begin();
+    }
+    auto format(frontend::integer_type type, std::format_context& ctx) const {
+        static const std::string_view names[] = {
+            "invalid",
+            "i8", "i16", "i32", "i64",
+            "u8", "u16", "u32", "u64",
+            "unspacified",
+        };
+        auto index = static_cast<uint32_t>(type);
+        if(index>= (sizeof(names) / sizeof(std::string_view)))
+            index = 0;
+        return std::format_to(ctx.out(), "{}", names[index]);
+    }
+};
+
+template<>
+struct std::formatter<frontend::floating_type> {
+    constexpr auto parse(std::format_parse_context& ctx) {
+        return ctx.begin();
+    }
+    auto format(frontend::floating_type type, std::format_context& ctx) const {
+        static const std::string_view names[] = {
+            "invalid",
+            "f32", "f64",
+            "unspacified"
+        };
+        auto index = static_cast<uint32_t>(type);
+        if(index>= (sizeof(names) / sizeof(std::string_view)))
+            index = 0;
+        return std::format_to(ctx.out(), "{}", names[index]);
+    }
+};
+
 template<>
 struct std::formatter<frontend::source_token> {
     constexpr auto parse(std::format_parse_context& ctx) {
         return ctx.begin();
     }
     auto format(const frontend::source_token& token, std::format_context& ctx) const {
-        return std::format_to(ctx.out(), "(type: {}, type id: {}, offset: {}, length: {})", token.type, static_cast<uint32_t>(token.type), token.offset, token.length);
+        std::format_to(ctx.out(), "(type: {}, type id: {}, offset: {}, length: {}", token.type, static_cast<uint32_t>(token.type), token.offset, token.length);
+        switch(token.type) {
+            case frontend::token_type::integer_literal:
+                std::format_to(ctx.out(), ", subtype: {}", static_cast<frontend::integer_type>(token.subtype));
+                std::format_to(ctx.out(), ", value: {}", token.val.as_u64());
+                break;
+            case frontend::token_type::floating_literal:
+                std::format_to(ctx.out(), ", subtype: {}", static_cast<frontend::floating_type>(token.subtype));
+                std::format_to(ctx.out(), ", value: {}", token.val.as_f64());
+                break;
+            case frontend::token_type::string_literal:
+            case frontend::token_type::identifier:
+                std::format_to(ctx.out(), ", subtype: {}", token.subtype);
+                std::format_to(ctx.out(), ", id: {}", token.val.as_u64());
+                break;
+        }
+        return std::format_to(ctx.out(), ")");
     }
 };

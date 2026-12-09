@@ -1,90 +1,44 @@
-/* test */
+data[T, 'r] List {
+    value: T
+    next: ?&'r own List[T, 'r]
+}
 
-enum operator = add | minus;
-
-enum expr =
-    | binary: struct { op: operator, left: box(expr), right: box(expr) }
-    | unary: struct { op: operator, operand: box(expr) }
-    | literal: i32;
-
-enum stmt =
-    | expression: expr
-    | cond: struct { cond: expr, then_branch: box(stmt), else_branch: box(stmt)?}
-    | loop: struct { cond: expr, latch: box(stmt), body: box(stmt)}
-    | block: vector<stmt>;
-
-func execute(s: &stmt) {
-    match s {
-        case expression(expr) {
-            eval(expr);
+impl[T, 'r] List[T, 'r] {
+    fn new(t: own T) Self = 
+        .{ .value: t, .next: nil }
+    
+    fn append(&mut self, node: Self)
+        = match self.next {
+            nil -> self.next = new['r] List.[T, 'r](node)
+            some(next) -> next.append(node)
         }
-        case cond {cond,then_branch,else_branch} {
-            if eval(expr) {
-                execute(then_branch.unbox());
-            } else {
-                execute(else_branch.unbox());
-            }
-        }
-        case loop {cond, body, latch } {
-            while(eval(cond)) {
-                execute(body.unbox());
-                execute(latch.unbox());
-            }
-        }
-        case block (ss) {
-            for &s in ss {
-                execute(s);
-            }
+
+    fn append_move<'a>(&mut self, node: &own 'a Self) {
+        post free(node)
+        = match self.next {
+            nil -> self.next = new['r] List.[T, 'r](move node)  // node becomes invalid pointer
+            some(next) -> next.append(node)
         }
     }
+
+    fn drop(self)
+        = match self.next {
+            nil -> {}
+            some(next) -> {
+                next := drop(next)       // drop the object and invalidate the pointer
+                free(next)               // release the pointer
+            }   
+        }
 }
 
-func f(a: i32, b: i32) -> i32 = a + b;
-func eval(e: &expr) -> i32 {
-    match e {
-        case expr::binary {op, l, r} {
-            let left = eval(l.unbox());
-            let right = eval(l.unbox());
-            match op {
-                case operator::add {
-                    return left + right;
-                }
-                case operator::minus {
-                    return left - right;
-                }
-            }
-        }
-        case expr::unary {op, operand} {
-            if op == operator::add {
-                return - eval(operand.unbox());
-            } else panic();
-        }
-        case literal (val) {
-            return val;
-        }
+fn main() {
+    region r {
+        let x = new<r> own List.<i64>(0)
+        let y = List.<i64>(1)
+        x.append(y)                 // move from stack
+        let z = new<heap> own List.<i64>(0)
+        x.append_move(z)            // move from heap
+        
+        drop(x)
     }
 }
-
-// comment
-func main(x: int32) {
-    let e: expr = expr::binary {
-        operator::add,
-        box(expr::unary {
-            operator::minus, 
-            box(expr::literal{ x })
-        }),
-        box(expr::binary {
-            operator::minus,
-            box(expr::literal{x}),
-            box(expr::unary {
-                operator::minus,
-                box(expr::literal{x})
-            })
-        })
-    };
-
-    print("evaluaion result:\"{}\"", f(eval(e), g(f)));
-    return x;
-}
-
-/* comment */

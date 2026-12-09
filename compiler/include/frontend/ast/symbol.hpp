@@ -7,6 +7,7 @@ namespace frontend {
         enum class symbol_type {
             var_name, fn_name, type_name
         };
+        
         struct symbol {
             symbol_type type;
             uint32_t string_id;

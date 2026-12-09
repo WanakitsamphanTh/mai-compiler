@@ -8,6 +8,7 @@
 #include <string_view>
 #include <expected>
 #include <optional>
+#include <malloc.h>
 #include "frontend/lexer.hpp"
 #include "common.hpp"
 #include <print>
@@ -65,7 +66,7 @@ int main(int argc, char** argv) {
 
     auto tokens = std::move(lexer).take();
 
-    std::println("source (len: {}):\n{}", src.size(), src);
+    //std::println("source (len: {}):\n{}", src.size(), src);
     std::println("tokens: ");
     for(int i = 0; i < tokens.size(); i++) {
         auto pos = lexer.source().get_line_and_pos(tokens[i].offset);
@@ -77,8 +78,8 @@ int main(int argc, char** argv) {
         std::println("({},{},{}): \"{}\"", entry.offset, entry.length, entry.hash, str);
     });
 
-    frontend::_debug_print_keyword_table();
-
     std::println("elapsed time: {} ns", duration);
+
+    malloc_stats();
     return 0;
 }

@@ -1,0 +1,152 @@
+program ::= global_decl*
+global_decl ::= specifier? [const_decl |  fn_decl | data_decl | namespace_decl]
+        | impl_decl
+        | import_decl 
+        | use_decl
+        | class_decl
+
+const_decl ::= "const" name ":" type_expr "=" expr
+fn_decl ::= attribute? "fn" generic id "(" param ["," param]+ ")" type_expr? 
+            contract* ["=" expr | block]
+data_decl ::= attribute? "data" generic id data_property* data_body
+namespace_decl ::= "namespace" "{" global_decl "}"
+import_decl ::= "import" string_literal
+use_decl ::= "use" id ["." id]*
+impl_decl ::= "impl" generic "id" generic_arg "{" fn_decl* "}"
+class_decl ::= "class"
+
+specifier ::= "pub"
+
+attribute ::= "[[" attribute_body ["," attribute_body]? "]]"
+attribute_body ::= formula | id "(" formula ")"
+
+contract ::= ["precon" | "postcon"] ["?"]? "(" formula ["," string_literal]? ")"
+
+data_property ::= "union" | free ["("id ["," id]")"]? 
+data_body ::= "=" sum_type_expr 
+            | data_field
+
+sum_type_expr ::= type_constructor ["+" type_constructor]?
+type_constructor ::= id ["(" type_expr ")"]?
+data_field ::= "{" field_row* "}"
+field_row ::= specifier? id ":" type_expr
+
+generic ::= "<" generic_param ["," generic_param]? ">"
+generic_param ::= id
+                | "const" id ":" type_expr
+                | "'" id
+
+param ::= qualifier? id ":" type_expr
+        | [qualifier | reference_kind]? "self"
+
+qualifier ::= "mut"
+
+type_expr ::= type_prefix [type_expr | type_name]
+type_prefix ::= reference 
+                | "[" reference "]"
+                | "[" formula "]"
+type_name ::= id generic_arg? 
+            | primitive_type_name
+            | type_name "." typename
+
+reference ::= "&" id? "mut"? reference_kind?
+reference_kind ::= "raw" 
+                    | "uninit"
+                    | ["id"? "own" "uninit"?]
+                    | "id"? ["strong" | "weak"]
+
+generic_arg ::= "<" formula ["," formula]*">"
+
+block ::= "{" statement* ["=" expr]? "}"
+statement ::= const_decl | local_decl | use_decl |
+            | return | break | continue | region | defer
+            | expr_statement
+
+defer ::= "defer" expr_statement
+expr_statement ::= assignment | expr | block
+
+region ::= "region" label block
+
+let_decl ::= "let" id [[":" type_expr ["=" expr]?] | ["=" expr]]
+assignment ::= formula assign_op expr
+assign_op ::= "=" | "+=" | "-=" | "*=" | "/=" | "|=" | "&=" | "^=" | "<<=" | ">>="
+
+expr ::= if | loop | block | for | while
+        | formula
+formula  ::= match 
+        | closure
+        | or
+
+or ::= and [["or" | "||"] and]?
+and ::= [equality | is] [["and" | "&&"] and]?
+equality ::= comparison [ ["==" | "!="] comparison]?
+comparison ::= bw_or [["<" | "<=" | ">=" ">" ] bw_or]?
+is ::= bw_or ["is" pattern]?
+bw_or ::= bw_and ["|" bw_or]?
+bw_and ::= shift ["&" bw_and]?
+shift ::= term [["<<" | ">>"] shift]?
+term ::= factor [["+" | "-"] term]?
+factor ::= as_expr [["*" | "/" | "%"] factor]?
+unary ::= [unary_op unary] 
+        | call
+
+unary_op ::= "&" reference_kind?
+            | "*"
+            | "-"
+            | "!"
+
+call ::= primary invocation?
+invocation ::= "(" formula ["," formula]+ ")"?
+                | "[" formula "]"
+primary ::= group
+            | primary access
+            | id
+            | literal
+            | tuple
+            | instantiation
+            | new
+
+new ::= "new" ["<" id ">"]? ["own" "uninit"? | "strong"] instantiation
+
+access ::= "." [generic]? ["." id]? access?
+
+group ::= "(" formula ")"
+tuple ::= "(" formula ["," formula]* ")"
+instantiation ::= ["." | name] "{" field_assignment [[","] field_assignment]? "}"
+                | ["." | name] "(" formula ")"
+
+field_assignment ::= id
+                    | "." id "=" formula
+
+name ::= id access?
+
+literal ::= string_literal
+            | int_literal
+            | float_literal
+
+closure ::= "|" closure_param ["," closure_param]* "|" ["->" type_expr] expr
+
+closure_param ::= param | inferred_param
+inferred_param ::= [[reference_kind | qualifier]? id]
+
+if ::= "if" condition block else?
+else ::= "else" [ block | if ]
+
+loop  ::= "loop" block label?
+for ::= "for" condition block label?
+while ::= "while" condition block label?
+label ::= ":" id
+
+condition ::= formula
+
+return ::= "return" formula? ["if" condition]?
+break ::= "break" formula? ["from" id]? ["if" condition]?
+continue ::= "continue" id? ["if" condition]?
+
+match ::= "{" arm+ "}"
+arm ::= [pattern ["|" pattern]* | "_"] ["if" condition]? "->" expr_statement
+
+pattern ::= ["." | name] "{" pattern_field "}"
+        | ["." | name] "(" formula | "_" ")"
+
+pattern_field = "..." | id ["," pattern_field]?             
