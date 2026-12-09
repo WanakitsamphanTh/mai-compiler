@@ -12,6 +12,7 @@
 #include <vector>
 
 namespace frontend {
+    class compiler;
 
     enum class lexer_error_type {
         unknown_character,
@@ -178,17 +179,27 @@ namespace frontend {
     struct floating_token;
     struct sci_notation_token;
 
-    class lexer {
-        source_file src;
+    struct lexer_output {
+        struct {
+            uint32_t offset;
+            uint32_t count;
+        } lines;
         std::vector<source_token> tokens;
-        memory::string_pool& pool;
+        lexer_output(uint32_t offset, uint32_t count, std::vector<source_token>&& tokens)
+            : lines{ offset, count }, tokens(std::move(tokens)) {} 
+    };
+
+
+    class lexer {
+        compiler& _compiler;
+        std::string_view src;
+        std::vector<source_token> tokens;
         size_t cursor;
-        std::string scratch;
     public:
-        lexer(std::string_view _src, memory::string_pool& pool) 
-        : src(_src), tokens(), cursor(0), pool(pool), scratch() {
+        lexer(std::string_view _src, compiler& com) : src(_src), tokens(), cursor(0), _compiler(com) {
             tokens.reserve(std::max<size_t>(_src.size() / 12, 32));
         }
+
         lexer(lexer&&) = default;
         lexer(const lexer&) = delete;
         ~lexer() = default;
@@ -203,16 +214,16 @@ namespace frontend {
         }
         [[nodiscard]] recovery recover(const lexer_error& err);
 
-        std::vector<source_token> take() && {
-            std::string().swap(scratch);
-            return std::move(tokens);
-        }
+        lexer_output take() &&;
 
         const auto& source() const {
             return src;
         }
 
     private:
+        memory::string_pool& stringpool();
+        std::string& stringscratch();
+
         lexer_result<source_token> next();
         lexer_result<source_token> scan_symbol();
         auto scan_keyword_if() -> lexer_result<std::tuple<std::optional<source_token>, uint32_t, uint32_t>>;
@@ -236,21 +247,15 @@ namespace frontend {
         
 
         char peek() const { 
-            return (cursor >= src.src.size()) ? '\0' : src.src[cursor]; 
+            return (cursor >= src.size()) ? '\0' : src[cursor]; 
         }
 
         std::string_view peek_str() const {
-            if(cursor >= src.src.size()) return src.src.end();
-            return src.src.substr(cursor);
+            if(cursor >= src.size()) return src.end();
+            return src.substr(cursor);
         }
 
-        char advance() {
-            if(cursor >= src.src.size()) return '\0';
-            char c = src.src[cursor];
-            cursor++;
-            if(c == '\n') src.add_line(cursor);
-            return c;
-        }
+        char advance();
 
         template<char... C>
         char consume() {

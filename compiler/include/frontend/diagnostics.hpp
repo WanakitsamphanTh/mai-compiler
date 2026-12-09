@@ -7,10 +7,12 @@
 
 namespace frontend {
     using compiler_error = std::variant<lexer_error>;
+
     struct error_context {
         compiler_error error;
         uint32_t src_id;
     };
+    
     class diagnostics {
         std::vector<error_context> errs;
     public:

@@ -340,6 +340,7 @@ struct std::formatter<frontend::source_token> {
                 std::format_to(ctx.out(), ", subtype: {}", token.subtype);
                 std::format_to(ctx.out(), ", id: {}", token.val.as_u64());
                 break;
+            default: {}
         }
         return std::format_to(ctx.out(), ")");
     }

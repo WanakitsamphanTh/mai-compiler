@@ -1,102 +1,72 @@
 #pragma once
+#include "frontend/lexer.hpp"
+#include "def.hpp"
+#include "lexer.hpp"
+#include "memory.hpp"
+#include "string_view"
+#include <expected>
 #include <cstdint>
 #include <variant>
-#include <vector>
-#include "frontend/lexer.hpp"
-#include "frontend/parser.hpp"
-#include "memory.hpp"
+#include <string>
 
 namespace frontend {
-    using source_id = uint32_t;
 
-    class translation_source {
-        source_id file_id;
-        string_id name_id;
+    enum class compile_file_error {
+        file_not_found
     };
 
-    using translation_unit = std::variant<
-        translation_source,
-        lexer,
-        parser
-    >;
-
-    struct compiler_diagnostics {
-        std::vector<lexer_error> _lexer;
-        std::vector<parser_error> _parser;
-    };
-
-    using declaration 
-        = std::variant<
-            const_decl,
-            static_decl,
-            import_decl,
-            struct_decl,
-            fn_decl
+    using translation_unit_phase
+        = std::variant <
+            std::monostate,
+            lexer,
+            lexer_output
         >;
 
-    struct global_decl {
-        source_id source;
-        declaration body;
+    struct translation_unit {
+        size_t source_id;
+        size_t name_id;
+        compiler& _compiler;
+        translation_unit_phase phase;
+    public:
+        translation_unit(compiler& _compiler, size_t source_id, size_t name_id)
+            : _compiler(_compiler), source_id(source_id), name_id(name_id), phase() {}
     };
 
-    struct decl_ref {
-        bool global;    // true: search from global declaration vector
-                        // false: search from translation unit local AST
-        decl_id id;
+    struct compiler_scratches {
+        std::vector<size_t> line_pos;
+        std::string string;
     };
 
-    struct resolved_symbol {
-        decl_ref ref;
-        symbol_kind kind;
+    struct compiler_data_arena {
+        std::vector<size_t> line_pos;
     };
 
-    class semantic_compiler {
-        std::vector<std::string> source_files;
-        string_pool strings;
-
+    class compiler {
+        std::vector<std::string> sources;
         std::vector<translation_unit> units;
-        compiler_diagnostics diagnostics;
+        memory::string_pool strings;
+        
+        compiler_scratches scratches;
+        compiler_data_arena data_arena;
 
-        // output
-        symbol_table resolved_symbols;
-        type_pool types;
-        ast_arena<resolved> ast_arena;
-        std::vector<global_decl> global_decls;
-    
-    };
+    public:
+        compiler(): sources(), strings(memory::arena()), units() {}
+        auto add_translation_unit(std::string_view name) -> std::expected<translation_unit_id, compile_file_error>;
 
-    class ir_compiler {
-        std::vector<std::string> source_files;
-        string_pool strings;
-        type_table type_identities;
-        std::vector<global_decl> global_decls;
-        ast_arena<resolved> ast_arena;
-        symbol_table resolved_symbols;
+        void tokenize();
 
-        ir_diagnostics diagnostics;
-    };
 
-    template<class Phase>
-    class ast_arena {
-        std::vector<expression<Phase>> exprs;
-        std::vector<declaration<Phase>> decls;
-        std::vector<statement<Phase>> stmts;
+        compiler_scratches& get_scratches() { return scratches; }
+        template<class Self>
+        auto& get_stringpool(this Self& self) { return self.strings; }
+        template<class Self>
+        auto& get_data_arena(this Self& self) { return self.data_arena; }
+        
 
-        // arena
-        std::vector<param> params;
-        std::vector<decl_span> bodies;
-      
+        /* debug*/
+        void print_sources() const;
+        void print_string_pool() const;
+        void print_units() const;
+
     };
 }
-/* resolver procedure
-1. register public declarared name
-2. resolve symbols
-3. register types
-4. resolve symbol type (may retract to 3)
-*/
-
-/* ir procedure (since IR, everything is done in central arena)
-- resolve type identitty
-- fold constants
-- instantiate generics
-*/

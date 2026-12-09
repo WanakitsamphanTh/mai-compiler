@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <cstdio>
 #include <functional>
 #include <limits>
 #include <new>
@@ -25,7 +26,7 @@ namespace memory {
         void reserve(size_t size);
         size_t allocate(size_t size, size_t alignment);
         template<class Ptr = void*>
-        Ptr at(size_t off) {
+        Ptr at(size_t off) const {
             return reinterpret_cast<Ptr>(_buf + off);
         }
         ~arena() {
@@ -41,13 +42,13 @@ namespace memory {
     };
 
     class string_pool {
-        arena& _arena;                  // 24:8
+        arena _arena;                  // 24:8
         std::vector<string_entry> _pool; // 24:8
         std::vector<size_t> _table; // 24:8
         [[no_unique_address]] std::hash<std::string_view> _hasher;
     public:
         static constexpr auto invalid_index = std::numeric_limits<size_t>::max();
-        string_pool(arena& arena): _arena(arena), _table(), _pool(), _hasher() {}
+        string_pool(arena&& arena): _arena(std::move(arena)), _table(), _pool(), _hasher() {}
         string_pool(string_pool&&) = default;
         string_pool(const string_pool&) = delete;
         ~string_pool() = default;
@@ -58,15 +59,19 @@ namespace memory {
         size_t lookup(std::string_view str, uint64_t hash);
         void grow();
 
-        const char* string(const string_entry& entry) const {
-            return _arena.template at<const char*>(entry.offset);
+        std::string_view string(const string_entry& entry) const {
+            return std::string_view(_arena.template at<const char*>(entry.offset), entry.length);
         }
-        template<class Self>
-        auto& entry(this Self& self, size_t index) { return self._pool[index]; }
-        template<class Self>
-        auto& hasher(this Self& self) { return self._hasher; }
 
-        void foreach_entry(auto&& f) {
+        std::string_view string(size_t index) const {
+            return string(entry(index));
+        }
+
+        const string_entry& entry(size_t index) const { return _pool[index]; }
+        template<class Self>
+        auto& hasher() const { return this->_hasher; }
+
+        void foreach_entry(auto&& f) const {
             for(const auto& entry: _pool) {
                 f(entry);
             }

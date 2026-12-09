@@ -1,0 +1,14 @@
+fn f(x: i64) = x * 2
+
+fn g(x: i64) { 
+    return if x > 0 {
+        = x * g(x - 1)
+    } else {
+        = 1
+    }
+}
+
+fn main() {
+    let x = 10
+    println("{}", x)
+}

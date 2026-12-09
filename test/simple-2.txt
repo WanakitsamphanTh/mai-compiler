@@ -1,0 +1,5 @@
+data Person free {
+    name: String
+    age: u32
+}
+

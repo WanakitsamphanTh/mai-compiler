@@ -1,4 +1,5 @@
 #include "frontend/lexer.hpp"
+#include "frontend/compiler.hpp"
 #include <cctype>
 #include <cstdint>
 #include <expected>
@@ -91,6 +92,24 @@ namespace frontend {
             return arr[x];
     }
 
+    memory::string_pool& lexer::stringpool() {
+        return this->_compiler.get_stringpool();
+    }
+    std::string& lexer::stringscratch() {
+        return this->_compiler.get_scratches().string;
+    }
+
+    lexer_output lexer::take() && {
+        auto& line_pos = _compiler.get_data_arena().line_pos;
+        auto& tmp = _compiler.get_scratches().line_pos;
+
+        auto offset = line_pos.size();
+        auto count = tmp.size();
+
+        line_pos.append_range(tmp);
+        return lexer_output(offset, count, std::move(tokens));
+    }
+
     recovery lexer::recover(const lexer_error& err) {
         switch(err.type) {
             using enum lexer_error_type;
@@ -103,6 +122,15 @@ namespace frontend {
         }
         return recovery::recovered;
     }
+
+    char lexer::advance(){
+        if(cursor >= src.size()) return '\0';
+        char c = src[cursor];
+        cursor++;
+        if(c == '\n') _compiler.get_scratches().line_pos.push_back(cursor);
+        return c;
+    }
+
     lexer_result<source_token> lexer::next() {
         while(true) {
             consume_while(is_one_of<' ', '\n', '\r', '\t'>);
@@ -229,7 +257,7 @@ namespace frontend {
         }*/
         consume_while([](char c) { return std::isalnum(c) || c == '_'; });
         size_t len = cursor - off;
-        std::string_view view = src.src.substr(off, len);
+        std::string_view view = src.substr(off, len);
         
         auto type = keyword_token_table.lookup(view);
         if(type) return std::tuple(source_token { off, len, *type}, off, len);
@@ -247,8 +275,8 @@ namespace frontend {
         if(token) 
             return *token;
         cursor = off + len;
-        auto view = src.src.substr(off, len);
-        auto ref = pool.add_entry(view);
+        auto view = src.substr(off, len);
+        auto ref = stringpool().add_entry(view);
         return source_token::identifier(off, len, ref);
     }
 
@@ -293,7 +321,7 @@ namespace frontend {
         } 
 
         uint64_t val;
-        auto view = src.src.substr(off + 2, len);
+        auto view = src.substr(off + 2, len);
         auto [_, ec] = std::from_chars(view.begin(), view.end(), val, 2);
         if(ec != std::errc{}) {
             return std::unexpected(lexer_error::unknown());
@@ -317,7 +345,7 @@ namespace frontend {
         } 
 
         uint64_t val;
-        auto view = src.src.substr(off + 2, len);
+        auto view = src.substr(off + 2, len);
         auto [_, ec] = std::from_chars(view.begin(), view.end(), val, 16);
         if(ec != std::errc{}) {
             return std::unexpected(lexer_error::unknown());
@@ -341,7 +369,7 @@ namespace frontend {
         } 
 
         uint64_t val;
-        auto view = src.src.substr(off + 1, len);
+        auto view = src.substr(off + 1, len);
         auto [_, ec] = std::from_chars(view.begin(), view.end(), val, 8);
         if(ec != std::errc{}) {
             return std::unexpected(lexer_error::unknown());
@@ -419,7 +447,7 @@ namespace frontend {
     lexer_result<source_token> lexer::parse_float(floating_token token, floating_type t) {
         size_t off = token.integer.offset;
         size_t len = (token.fraction.offset + token.fraction.length) - off;
-        auto view = std::string_view(src.src).substr(off, len);
+        auto view = std::string_view(src).substr(off, len);
         double val;
         auto [_, e] = std::from_chars(view.begin(), view.end(), val);
         if(e != std::errc{}) { 
@@ -433,7 +461,7 @@ namespace frontend {
     lexer_result<source_token> lexer::parse_sci_notation(sci_notation_token token, floating_type t) {
         size_t off = token.integer.offset;
         size_t len = (token.exponent.offset + token.exponent.length) - off;
-        auto view = std::string_view(src.src).substr(off, len);
+        auto view = std::string_view(src).substr(off, len);
         double val;
         auto [_, e] = std::from_chars(view.begin(), view.end(), val);
         if(e != std::errc{}) { 
@@ -512,7 +540,7 @@ namespace frontend {
             return std::unexpected(itype.error());
 
         uint64_t val = 0;
-        auto view = std::string_view(src.src).substr(int_part.offset, int_part.length);
+        auto view = std::string_view(src).substr(int_part.offset, int_part.length);
         auto [_, ec] = std::from_chars(view.begin(), view.end(), val);
         if(ec != std::errc{})
             return std::unexpected(lexer_error::unknown());
@@ -528,6 +556,7 @@ namespace frontend {
     lexer_result<source_token> lexer::scan_string_literal() {
         // TODO: add escape character support
         size_t start = cursor;
+        auto& scratch = stringscratch();
         advance();
         size_t end;
         while(true){
@@ -552,7 +581,7 @@ namespace frontend {
             }
         }
         std::string_view view = scratch;
-        auto id = pool.add_entry(view);
+        auto id = this->stringpool().add_entry(view);
         scratch.clear();
         return source_token::string_literal(start, end - start, id);
     }
