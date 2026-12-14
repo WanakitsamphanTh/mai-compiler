@@ -133,7 +133,10 @@ namespace frontend {
 
     lexer_result<source_token> lexer::next() {
         while(true) {
-            consume_while(is_one_of<' ', '\n', '\r', '\t'>);
+            consume_while([this](char c) {
+                if(this->newline) return is_one_of<' ', '\n', '\r', '\t'>(c);
+                else return is_one_of<' ', '\r', '\t'>(c);
+            });
 
             if(match_string(starts_with_fn("//"))) {
                 consume_until(is_one_of<'\n'>);
@@ -154,7 +157,14 @@ namespace frontend {
 
         size_t off = cursor;
         char c = peek();
-        if(!c) return source_token{cursor, 0, token_type::eof};
+        if(!c) return source_token{ off , 0, token_type::eof};
+        if(c == '\n') {
+            newline = true;
+            advance();
+            return source_token { off, 1, token_type::newline };
+        } else {
+            newline = false;
+        }
         switch(c) {
             // arithemtics
             case '+': advance(); return source_token { off, 1, token_type::op_add };
@@ -191,7 +201,7 @@ namespace frontend {
             case '<': { // <, <<, <=
                 if(advance_if_string_matches(starts_with_fn("<=")))
                     return source_token { off, 2, token_type::op_bitwise_left_shift };
-                else if(advance_if_string_matches(starts_with_fn("<")))
+                else if(advance_if_string_matches(starts_with_fn("<<")))
                     return source_token { off, 2, token_type::op_less_eq };
                 else {
                     advance(); 

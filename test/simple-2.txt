@@ -3,3 +3,53 @@ data Person free {
     age: u32
 }
 
+/* Hello */
+
+data<T> Vector {
+    len: usize
+    cap: usize
+    buf: [&own uninit]T 
+}
+
+
+
+impl<T> Vector<T> {
+    fn new() -> Self 
+        = .{
+            .len = 0,
+            .cap = 0,
+            .buf = dangling([]T)
+        }
+    fn grow(&mut self) {
+        let new_cap = if self.cap == 0 { 4 }
+                    else { self.cap * 2 }
+        let buf = new uninit [new_cap]T
+        unsafe [[movecheck(false)]] {
+            let old_buf = reinterpret::<[&own] T>(self.buf)
+            for i in 0...len {
+                buf[i] = old_buf[i]     // move assignment
+            }
+        }
+        self.cap = new_cap
+        self.buf = buf
+    }
+
+    fn at(&self, index: usize) -> Maybe<&T> 
+        = if index < self.size() {
+            = unsafe {
+                let buf = reinterpret::<[&own] T>(self.buf)
+                = Some(&buf[index])
+            }
+        } else {
+            = Nil
+        }
+}
+
+fn main() {
+    let x = Vector::<Person>.new()
+    const y = 0
+    region: r {
+        let x = new own i64(100)
+        free(x)
+    }
+}

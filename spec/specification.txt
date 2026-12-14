@@ -118,7 +118,8 @@ instantiation ::= ["." | name] "{" field_assignment [[","] field_assignment]? "}
 field_assignment ::= id
                     | "." id "=" formula
 
-name ::= id access?
+name ::= name "::" [id | "<" generic_param ">"]
+        | id
 
 literal ::= string_literal
             | int_literal
@@ -150,3 +151,11 @@ pattern ::= ["." | name] "{" pattern_field "}"
         | ["." | name] "(" formula | "_" ")"
 
 pattern_field = "..." | id ["," pattern_field]?             
+
+
+a().b
+a.b()
+
+
+access(call(a, _), b)
+call(access(a,b), _)

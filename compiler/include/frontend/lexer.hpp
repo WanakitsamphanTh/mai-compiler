@@ -179,11 +179,13 @@ namespace frontend {
     struct floating_token;
     struct sci_notation_token;
 
+    struct source_lines {
+        uint32_t offset;
+        uint32_t count;
+    };
+
     struct lexer_output {
-        struct {
-            uint32_t offset;
-            uint32_t count;
-        } lines;
+        source_lines lines;
         std::vector<source_token> tokens;
         lexer_output(uint32_t offset, uint32_t count, std::vector<source_token>&& tokens)
             : lines{ offset, count }, tokens(std::move(tokens)) {} 
@@ -195,8 +197,9 @@ namespace frontend {
         std::string_view src;
         std::vector<source_token> tokens;
         size_t cursor;
+        bool newline;
     public:
-        lexer(std::string_view _src, compiler& com) : src(_src), tokens(), cursor(0), _compiler(com) {
+        lexer(std::string_view _src, compiler& com) : src(_src), tokens(), cursor(0), _compiler(com), newline(false) {
             tokens.reserve(std::max<size_t>(_src.size() / 12, 32));
         }
 

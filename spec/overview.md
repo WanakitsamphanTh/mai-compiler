@@ -94,7 +94,7 @@ region r {
         do_something(&obj)
     }
 }
-
+```
 # Tail expression
 A block can have a tail expression preceded by an operator `=` to return value to the outer scope. This is like tail-expression in Rust.
 ```
@@ -122,6 +122,51 @@ let x: [64]Position
 ```
 
 # Pattern matching
+
+# special syntax for `return`, `break` and `continue`
+`break` statement may return value and be assigned to a variable when breaking from an unconditional `loop` iteration.
+```
+let x = loop {
+    let x = f()
+    break x
+}
+```
+`return`, `break` and `continue` may have a tailed if as condition which is equivalent.
+```
+let x = loop {
+    let x = random()
+    break x if x < 0
+}
+// equivalent to
+let x = loop {
+    let x = random()
+    if x < 0 {
+        break x
+    }
+}
+```
+Since if statements are also expressions in Mai, return values in these positions can only be formulaic (not `if`, `loop`, `while`, `for`) to avoid parsing ambiguity.
+
+# Keyword 
+```
+// declaration
+fn, data, impl, import, use, let, const
+free, union, postcon, precon, region
+
+// ownership
+'heap, weak, strong, own, raw, uninit, mut,
+
+// scope
+unsafe,
+if, else, for, while, loop, continue, return, match
+
+// type
+i8, i16, i32, i64, u8, u16, u32, u64, f32, f64
+
+// literal
+true, false
+
+```
 
 # Features
 

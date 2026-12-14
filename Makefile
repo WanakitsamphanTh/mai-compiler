@@ -1,7 +1,7 @@
 
 # Compiler
 CXX := g++
-CXXFLAGS := -std=c++23 -Wall -Wextra -Wpedantic -Os -flto -fomit-frame-pointer
+CXXFLAGS := -std=c++23 -Wall -O2 -fomit-frame-pointer
 
 # Directories
 BUILD_DIR := build

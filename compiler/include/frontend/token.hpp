@@ -11,8 +11,12 @@
 namespace frontend {
     enum class token_type: uint32_t {
         // declaration keywords
-        word_fn, word_kind, word_enum, word_struct,
-        word_let, word_var,
+        word_fn, word_kind, word_union, word_data,
+        word_let, word_const, word_impl, word_using,
+
+        // ownership
+        word_free, word_mut,
+        word_own, word_strong, word_weak, word_raw, word_uninit,
 
         // control keywords
         word_if, word_else, 
@@ -20,6 +24,7 @@ namespace frontend {
         word_match, word_otherwise,
         word_return, word_continue, word_break,
         word_true, word_false, word_nil,
+        word_unsafe, word_region,
 
         // arithmetic keywords
         word_mod, word_and, word_or, word_not, word_xor,
@@ -50,6 +55,9 @@ namespace frontend {
 
         // identifiers
         identifier,
+
+        // newline
+        newline,
 
         // placeholders
         eof, unknown,
@@ -131,7 +139,7 @@ namespace frontend {
             return type >= token_type::word_if && type <= token_type::word_break;
         }
         bool is_declaration_keyword() const {
-            return type >= token_type::word_fn && type <= token_type::word_var;
+            return type >= token_type::word_fn && type <= token_type::word_const;
         }
     };
 
@@ -139,10 +147,20 @@ namespace frontend {
             // declaration
             {"fn", token_type::word_fn },
             {"kind", token_type::word_kind },
-            {"enum", token_type::word_enum },
-            {"struct", token_type::word_struct },
+            {"union", token_type::word_union },
+            {"data", token_type::word_data },
+            {"free", token_type::word_free },
             {"let", token_type::word_let },
-            {"var", token_type::word_var },
+            {"const", token_type::word_const },
+            {"impl", token_type::word_impl },
+            {"using", token_type::word_using },
+            // ownership
+            {"mut", token_type::word_mut},
+            {"own", token_type::word_own},
+            {"strong", token_type::word_strong},
+            {"weak", token_type::word_weak},
+            {"raw", token_type::word_raw},
+            {"uninit", token_type::word_uninit},
             // control
             {"if", token_type::word_if },
             {"else", token_type::word_else },
@@ -154,6 +172,8 @@ namespace frontend {
             {"return", token_type::word_return },
             {"continue", token_type::word_continue },
             {"break", token_type::word_break },
+            {"unsafe", token_type::word_unsafe },
+            {"region", token_type::word_region },
             // arithematics
             {"mod", token_type::word_mod},
             {"and", token_type::word_and},
@@ -185,11 +205,21 @@ namespace frontend {
             using enum token_type;
             // declaration
                 case word_fn: return "word_fn";
+                case word_union: return "word_union";
                 case word_kind: return "word_kind";
-                case word_enum: return "word_enum";
-                case word_struct: return "word_struct";
+                case word_data: return "word_data";
+                case word_free: return "word_free";
                 case word_let: return "word_let";
-                case word_var: return "word_var";
+                case word_const: return "word_const";
+                case word_impl: return "word_impl";
+                case word_using: return "word_using";
+                // ownership
+                case word_mut: return "word_mut";
+                case word_own: return "word_own";
+                case word_strong: return "word_strong";
+                case word_weak: return "word_weak";
+                case word_raw: return "word_raw";
+                case word_uninit: return "word_uninit";
                 // control
                 case word_if: return "word_if";
                 case word_else: return "word_else"; 
@@ -201,6 +231,8 @@ namespace frontend {
                 case word_return: return "word_return";
                 case word_continue: return "word_continue";
                 case word_break: return "word_break";
+                case word_unsafe: return "word_unsafe";
+                case word_region: return "word_region";
                 case word_true: return "word_true";
                 case word_false: return "word_false";
                 case word_nil: return "word_nil";
@@ -265,6 +297,7 @@ namespace frontend {
                 case identifier: return "identifier";
                 // eof
                 case eof: return "eof";
+                case newline: return "newline";
                 default:
                     return "invalid token type";
         }

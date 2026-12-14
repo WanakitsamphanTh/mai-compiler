@@ -1,7 +1,9 @@
 #pragma once
+#include "frontend/ast/arena.hpp"
 #include "frontend/lexer.hpp"
-#include "def.hpp"
-#include "lexer.hpp"
+#include "frontend/parser.hpp"
+#include "frontend/ast.hpp"
+#include "frontend/def.hpp"
 #include "memory.hpp"
 #include "string_view"
 #include <expected>
@@ -19,23 +21,46 @@ namespace frontend {
         = std::variant <
             std::monostate,
             lexer,
-            lexer_output
+            lexer_output,
+            parser,
+            parser_output
         >;
 
     struct translation_unit {
-        size_t source_id;
+        uint32_t source_id;
         size_t name_id;
         compiler& _compiler;
         translation_unit_phase phase;
     public:
-        translation_unit(compiler& _compiler, size_t source_id, size_t name_id)
+        translation_unit(compiler& _compiler, uint32_t source_id, size_t name_id)
             : _compiler(_compiler), source_id(source_id), name_id(name_id), phase() {}
     };
 
     struct compiler_scratches {
+        std::vector<ast::expr_id> args;
+        std::vector<ast::stmt_id> stmt_seq;
+        std::vector<ast::param> params;
         std::vector<size_t> line_pos;
         std::string string;
     };
+
+    
+    struct global_decl {
+        uint32_t source_id;
+        ast::decl_id decl;
+    };
+
+    using compiler_error
+        = std::variant<
+            lexer_error,
+            parser_error
+        >;
+    
+    struct diagnostic_info {
+        translation_unit_id unit;
+        compiler_error err;
+    };
+
 
     struct compiler_data_arena {
         std::vector<size_t> line_pos;
@@ -49,12 +74,18 @@ namespace frontend {
         compiler_scratches scratches;
         compiler_data_arena data_arena;
 
+        ast::ast_arena ast_arena;
+
+        std::vector<diagnostic_info> diagnostics;
+
     public:
-        compiler(): sources(), strings(memory::arena()), units() {}
+        compiler(): sources(), strings(memory::arena()), units(), ast_arena() {}
         auto add_translation_unit(std::string_view name) -> std::expected<translation_unit_id, compile_file_error>;
 
-        void tokenize();
+        void process();
+        void parse();
 
+        auto& get_ast_arena() { return this->ast_arena; }
 
         compiler_scratches& get_scratches() { return scratches; }
         template<class Self>
@@ -68,5 +99,20 @@ namespace frontend {
         void print_string_pool() const;
         void print_units() const;
 
+        uint32_t add_diagnostics(translation_unit_id id, auto&& e) {
+            compiler_error err = std::forward<decltype(e)>(e);
+            diagnostic_info diag = { id, std::move(err) };
+            auto diag_id = diagnostics.size();
+            diagnostics.push_back(std::move(diag));
+            return diag_id;
+        }
+
+        const diagnostic_info& get_diagnostics(uint32_t id) const {
+            return diagnostics[id];
+        }
+
+        void replace_diagnostics(uint32_t id, auto&& e) {
+            diagnostics[id].err.emplace(std::forward<decltype(e)>(e));
+        }
     };
 }

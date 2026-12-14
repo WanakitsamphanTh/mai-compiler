@@ -1,5 +1,8 @@
 #include "frontend/compiler.hpp"
 #include "frontend/lexer.hpp"
+#include "frontend/parser.hpp"
+#include "frontend/ast.hpp"
+#include "frontend/ast/debug.hpp"
 #include <fstream>
 #include <sstream>
 #include <optional>
@@ -19,6 +22,7 @@ inline std::optional<std::string> read_file(const char* name) {
 }
 
 namespace frontend {
+    
     auto compiler::add_translation_unit(std::string_view name) -> std::expected<translation_unit_id, compile_file_error> {
         std::ifstream file(name.data());
         if(!file)
@@ -30,11 +34,13 @@ namespace frontend {
         auto name_id = this->strings.add_entry(name);
         auto unit_id = this->units.size();
         this->units.push_back(translation_unit(*this, src_id, name_id)); 
+        //this->data.stacks.to_lex(unit_id);
         return unit_id;
     }
 
-    void compiler::tokenize() {
-        for(auto& unit: units) {
+    void compiler::process() {
+        for(auto i = 0; i < units.size(); i++) {
+            auto& unit = units[i];
             if(std::holds_alternative<std::monostate>(unit.phase)) {
                 unit.phase.emplace<lexer>(lexer(sources[unit.source_id], *this));
             } 
@@ -42,12 +48,32 @@ namespace frontend {
                 auto& _lexer = std::get<lexer>(unit.phase);
                 auto result = _lexer.scan();
                 if(!result) {
-                    std::println(stderr, "Error in {}", strings.string(unit.name_id));
+                    std::println(stderr, "Lexer error in {}", strings.string(unit.name_id));
                     std::abort();
                 }
                 auto output = std::move(_lexer).take();
                 unit.phase.emplace<lexer_output>(output);
                 std::println(stderr, "Finished lexing {}", strings.string(unit.name_id));
+            }
+            if(std::holds_alternative<lexer_output>(unit.phase)) {
+                auto& output =  std::get<lexer_output>(unit.phase);
+                parser _parser(*this, i, std::move(output));
+                unit.phase.emplace<parser>(std::move(_parser));
+                std::println(stderr, "Entered parser {}", strings.string(unit.name_id));
+            }
+            if(std::holds_alternative<parser>(unit.phase)) {
+                auto& _parser = std::get<parser>(unit.phase);
+                auto result = _parser.parse();
+                if(!result) {
+                    auto& e = result.error();
+                    for(auto& tok: _parser.get_ctx().tokens)
+                        std::println("{}", tok);
+                    std::println("Parser error in {} ({} token: {})", strings.string(unit.name_id), e, _parser.get_ctx().tokens[e.token_index]);
+                    std::abort();
+                }
+                auto output = std::move(_parser).take();
+                unit.phase.emplace<parser_output>(std::move(output));
+                std::println(stderr, "Finished parsing");
             }
         }
     }
@@ -57,6 +83,7 @@ namespace frontend {
             std::println("{}\t{}", entry.hash, this->strings.string(entry));
         });
     } 
+    
     void compiler::print_sources() const {
         for(auto& unit: this->units) {
             std::println("file: {}", this->strings.string(unit.name_id));
@@ -67,11 +94,30 @@ namespace frontend {
     }
 
     void compiler::print_units() const {
-        auto visitor = [](const auto& variant) {
+        auto visitor = [this](const auto& variant) mutable {
             using T = std::remove_cvref_t<decltype(variant)>;
             if constexpr(std::is_same_v<T, lexer_output>) {
+                std::println("Number of tokens: {}", variant.tokens.size());
                 for(auto& token: variant.tokens) {
                     std::println("{}", token);
+                }
+            } else if constexpr(std::is_same_v<T, parser>) {
+                auto& ctx = variant.get_ctx();
+                std::println("[Parsing] Number of tokens: {}", ctx.tokens.size());
+                for(auto& token: ctx.tokens) {
+                    std::println("{}", token);
+                }
+            } else if constexpr(std::is_same_v<T, parser_output>) {
+                std::println("[Parsing] Number of tokens: {}", variant.tokens.size());
+                for(auto& token: variant.tokens) {
+                    std::println("{}", token);
+                }
+                for(auto& decl: variant.globals) {
+                    std::println("{}", decl);
+                }
+                auto debugger = ast::node_debug<ast::debug_type::flat>(this->ast_arena);
+                for(auto& decl: variant.globals) {
+                    this->ast_arena.visit(decl, debugger);
                 }
             }
         };

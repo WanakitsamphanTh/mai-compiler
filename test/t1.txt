@@ -1,9 +1,9 @@
-data[T, 'r] List {
+data<T, 'r> List {
     value: T
     next: ?&'r own List[T, 'r]
 }
 
-impl[T, 'r] List[T, 'r] {
+impl<T, 'r> List[T, 'r] {
     fn new(t: own T) Self = 
         .{ .value: t, .next: nil }
     
