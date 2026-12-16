@@ -560,7 +560,15 @@ namespace frontend {
     }
     
     lexer_result<source_token> lexer::scan_byte_literal() {
-        return source_token { cursor, 0, token_type::unknown };
+        auto cursor = this->cursor;
+        advance();
+        if(this->peek_at(1) == '\'') {
+            auto c = advance();
+            advance();
+            return source_token { cursor, 3, token_type::unknown };
+        } else {
+            return source_token { cursor, 1, token_type::apostrophy };
+        }        
     }
 
     lexer_result<source_token> lexer::scan_string_literal() {

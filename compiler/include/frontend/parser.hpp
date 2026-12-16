@@ -3,6 +3,7 @@
 #include "ast/decl.hpp"
 #include "ast/def.hpp"
 #include "ast/expr.hpp"
+#include "ast/name.hpp"
 #include "frontend/lexer.hpp"
 #include "frontend/ast.hpp"
 #include <cstdint>
@@ -69,8 +70,7 @@ namespace frontend {
         bool in_panic_mode;
     public:
         parser(compiler& _compiler, uint32_t uint_id, lexer_output&& ctx);
-        parser_result<void> parse();
-        recovery recover();
+        void parse();
         const lexer_output& get_ctx() const { return ctx; }
         parser_output take() && {
             return {
@@ -154,43 +154,46 @@ namespace frontend {
             match_and_advance(token_type::newline);
         }
         
-        void consume_newline() {
-            consume(token_type::newline);
+        auto consume_newline() {
+            return consume(token_type::newline);
+        }
+
+        void skip_until_newline() {
+            while(peek() && !match(token_type::newline))
+                advance();
         }
 
     private:
         uint32_t add_diagnostics(const parser_error& e);
 
-        auto parse_global() -> parser_result<ast::decl_id>;
-        auto parse_fn() -> parser_result<ast::decl_id>;
-        auto parse_fn_parameter() -> parser_result<ast::fn_param>;
-        auto parse_data() -> parser_result<ast::decl_id>;
-        auto parse_struct_def() -> parser_result<ast::decl_id>;
-        auto parse_enum_def() -> parser_result<ast::decl_id>;
-        
+        auto parse_global() -> ast::decl_id;
+        auto parse_fn() -> ast::decl_id;
+        auto parse_fn_parameter() -> ast::fn_param;
+        auto parse_data() -> ast::decl_id;
+        auto parse_struct_def() -> ast::decl_id;
+        auto parse_enum_def() -> ast::decl_id;
     
-        auto parse_type_expr() -> parser_result<ast::type_id>;
-        auto parse_expr() -> parser_result<ast::expr_id>;
-        auto parse_formula_expr() -> parser_result<ast::expr_id>;
-        auto parse_block() -> parser_result<ast::block>;
-        auto parse_stmt() -> parser_result<ast::stmt_id>;
-        auto parse_assignment() -> parser_result<ast::stmt_id>;
+        auto parse_type_expr() -> ast::type_expr_id;
+        auto parse_ref_type_expr() -> ast::type_expr_id;
+        auto parse_slice_type_expr() -> ast::type_expr_id;
+        auto parse_name_type_expr() -> ast::type_expr_id;
+        auto parse_type_tuple() -> ast::type_expr_id;
 
-        auto parse_or() -> parser_result<ast::expr_id>;
-        auto parse_and() -> parser_result<ast::expr_id>;
-        auto parse_eq() -> parser_result<ast::expr_id>;
-        auto parse_comp() -> parser_result<ast::expr_id>;
-        auto parse_bw_or() -> parser_result<ast::expr_id>;
-        auto parse_bw_and() -> parser_result<ast::expr_id>;
-        auto parse_term() -> parser_result<ast::expr_id>;
-        auto parse_factor() -> parser_result<ast::expr_id>;
-        auto parse_unary() -> parser_result<ast::expr_id>;
-        auto parse_call() -> parser_result<ast::expr_id>;
-        auto parse_primary() -> parser_result<ast::expr_id>;
-        auto parse_name_expr() -> parser_result<ast::expr_id>;
-        auto parse_name() -> parser_result<ast::symbol>;
+        auto parse_expr() -> ast::expr_id;
+        auto parse_formula_expr() -> ast::expr_id;
+        auto parse_block() -> ast::block_id;
+        auto parse_stmt() -> ast::stmt_id;
+        auto parse_assignment() -> ast::stmt_id;
 
-        auto parse_fn_arg() -> parser_result<ast::node_span<ast::expr_id>>;
+        auto parse_binary(uint32_t) -> ast::expr_id;
+        auto parse_unary() -> ast::expr_id;
+        auto parse_call() -> ast::expr_id;
+        auto parse_primary() -> ast::expr_id;
+        auto parse_name_expr() -> ast::expr_id;
+        auto parse_name() -> ast::name_id;
+
+        auto parse_fn_arg_or_tuple() -> ast::node_span<ast::expr_id>;
+        auto parse_generic_arg() -> ast::node_span<ast::generic_arg>;
     };
 }
 

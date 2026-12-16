@@ -11,7 +11,7 @@ Objects can be defined with keyword `data`. The following code shows a free and 
 data TokenKind free = Add + Sub + Mul + Div     // free
 data Literal := Int(i64) + String(string)       // bound
 ```
-The following code shows a free and bound struct.
+The following code shows a free and bound data.
 ```
 data Token free {
     kind: TokenKind
@@ -60,14 +60,14 @@ There are roughly two kinds of references: temporary and escape references. `&` 
 | --- | --- | --- | --- |
 | & | local | free | temporary |
 | &own | global heap | bound linear | escape |
-| &r own | regional | bound depend on target type | escape |
-| &own uninit | global heap | bound linear | escape |
-| &r own uninit| regional | bound affine | escape |
+| &own 'r | regional | bound depend on target type | escape |
+| &uninit own | global heap | bound linear | escape |
+| &uninit own 'r| regional | bound affine | escape |
 | &strong | global heap | bound linear (with explicit copy) | escape |
 | &weak | global heap | bound linear (with explicit copy) | escape |
-| &'r strong | global heap | free if non-linear type (with explicit copy) | escape |
-| &'r weak | global heap | free if non-linear type (with explicit copy) | escape |
-| &'static | static memory | free | escape |
+| &strong 'r | global heap | free if non-linear type (with explicit copy) | escape |
+| &weak 'r | global heap | free if non-linear type (with explicit copy) | escape |
+| &static | static memory | free | escape |
 | &raw (unsafe) | unrestricted | free | escape |
 
 # Region

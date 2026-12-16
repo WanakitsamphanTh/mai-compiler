@@ -5,6 +5,7 @@
 #include <optional>
 #include "frontend/token.hpp"
 #include "frontend/ast/def.hpp"
+#include <print>
 
 namespace frontend {
     namespace ast {
@@ -40,8 +41,9 @@ namespace frontend {
                 return { symbol_state::error , diag_id, std::nullopt };
             }
             static constexpr symbol from_token(const source_token& token) {
+                //std::println("from_token: actual {} expected {}",static_cast<uint8_t>(token.type), static_cast<uint8_t>(token_type::identifier));
                 assert(token.type == token_type::identifier);
-                return { symbol_state::unresolved, static_cast<uint32_t>(token.val.as_u64()), std::nullopt };
+                return { symbol_state::unresolved, token.val.as_u64(), std::nullopt };
             }
             constexpr bool is_error() const {
                 return state == symbol_state::error;

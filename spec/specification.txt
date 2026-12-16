@@ -49,11 +49,13 @@ type_name ::= id generic_arg?
             | primitive_type_name
             | type_name "." typename
 
-reference ::= "&" id? "mut"? reference_kind?
-reference_kind ::= "raw" 
-                    | "uninit"
-                    | ["id"? "own" "uninit"?]
-                    | "id"? ["strong" | "weak"]
+reference ::= "&" reference_qualifier? reference_kind?
+reference_qualifier ::= "mut"
+                        | "raw"
+                        | "static"
+                        | "uninit"
+reference_kind ::=  "own" "id"?
+                    | ["strong" | "weak"] "id"?
 
 generic_arg ::= "<" formula ["," formula]*">"
 

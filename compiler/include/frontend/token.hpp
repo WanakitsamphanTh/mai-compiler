@@ -38,7 +38,7 @@ namespace frontend {
         op_bitwise_left_shift, op_bitwise_right_shift,
 
         // puntuations
-        semicolon, dot, colon, double_colon, comma,
+        semicolon, dot, colon, double_colon, comma, apostrophy,
 
         // brackets and parentheses
         left_paren, right_paren,
@@ -269,6 +269,7 @@ namespace frontend {
                 case colon: return "colon";
                 case double_colon: return "double_colon";
                 case comma: return "comma";
+                case apostrophy: return "apostrophy";
                 // parentheses
                 case left_paren: return "left_paren";
                 case right_paren: return "right_paren";
@@ -302,6 +303,7 @@ namespace frontend {
                     return "invalid token type";
         }
     }
+
 }
 
 template <>

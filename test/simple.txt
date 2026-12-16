@@ -1,3 +1,16 @@
-fn main() -> ! {
+fn g() {
+    f()
+    {
+        g()
+        = h()
+    }
+}
+
+fn h() -> ! {
+    x()
+}
+
+fn main() -> () {
+    fib(0)
     println(x.do_something(1),2,3)
 }

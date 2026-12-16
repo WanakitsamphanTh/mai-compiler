@@ -5,6 +5,7 @@
 #include "frontend/ast.hpp"
 #include "frontend/def.hpp"
 #include "memory.hpp"
+#include "parser.hpp"
 #include "string_view"
 #include <expected>
 #include <cstdint>
@@ -33,7 +34,7 @@ namespace frontend {
         translation_unit_phase phase;
     public:
         translation_unit(compiler& _compiler, uint32_t source_id, size_t name_id)
-            : _compiler(_compiler), source_id(source_id), name_id(name_id), phase() {}
+            : _compiler(_compiler), source_id(source_id), name_id(name_id), phase(std::monostate{}) {}
     };
 
     struct compiler_scratches {
@@ -67,8 +68,12 @@ namespace frontend {
     };
 
     class compiler {
+        // memory
         std::vector<std::string> sources;
         std::vector<translation_unit> units;
+        
+        std::vector<parser_output> parsed;
+
         memory::string_pool strings;
         
         compiler_scratches scratches;
@@ -98,6 +103,7 @@ namespace frontend {
         void print_sources() const;
         void print_string_pool() const;
         void print_units() const;
+        void print_diagnostics() const;
 
         uint32_t add_diagnostics(translation_unit_id id, auto&& e) {
             compiler_error err = std::forward<decltype(e)>(e);

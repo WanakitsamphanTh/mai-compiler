@@ -60,6 +60,14 @@ namespace frontend {
             }
         };
 
+        struct block_id {
+            bool error;
+            uint32_t index;
+            constexpr static block_id from_diagnostics(uint32_t diag_id) {
+                 return { true, diag_id };
+            }
+        };
+
         struct stmt_id {
             stmt_type type;
             uint8_t subtype;
@@ -83,6 +91,20 @@ namespace frontend {
             }
             bool operator==(stmt_id const&) const = default;
             bool operator!=(stmt_id const&) const = default;
+        };
+
+        enum class name_type {
+            symbol, generic, access, error
+        };
+
+        struct name_id {
+            name_type type;
+            uint32_t index;
+        public:
+            static constexpr name_id from_diagnostics(uint32_t index) {
+                return { name_type::error, index };
+            }
+            constexpr bool is_error() const { return type == name_type::error; }
         };
 
 

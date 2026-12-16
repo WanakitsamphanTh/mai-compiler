@@ -63,14 +63,7 @@ namespace frontend {
             }
             if(std::holds_alternative<parser>(unit.phase)) {
                 auto& _parser = std::get<parser>(unit.phase);
-                auto result = _parser.parse();
-                if(!result) {
-                    auto& e = result.error();
-                    for(auto& tok: _parser.get_ctx().tokens)
-                        std::println("{}", tok);
-                    std::println("Parser error in {} ({} token: {})", strings.string(unit.name_id), e, _parser.get_ctx().tokens[e.token_index]);
-                    std::abort();
-                }
+                _parser.parse();
                 auto output = std::move(_parser).take();
                 unit.phase.emplace<parser_output>(std::move(output));
                 std::println(stderr, "Finished parsing");
@@ -112,6 +105,7 @@ namespace frontend {
                 for(auto& token: variant.tokens) {
                     std::println("{}", token);
                 }
+                std::println("AST: ");
                 for(auto& decl: variant.globals) {
                     std::println("{}", decl);
                 }
@@ -124,6 +118,44 @@ namespace frontend {
         for(auto& unit: units) {
             std::println("name: {}", strings.string(unit.name_id));
             std::visit(visitor, unit.phase);
+        }
+    }
+
+    void compiler::print_diagnostics() const {
+        auto indent = 0;
+        auto write_indent = [&indent]{
+            for(auto i = 0; i < indent; i++)
+                putchar('\t');
+        };
+
+        auto visitor = [&](auto err) {
+            using T = std::remove_cvref_t<decltype(err)>;
+            if constexpr(std::is_same_v<parser_error, T>) {
+                write_indent();
+                switch(err.type) {
+                    case parser_error_type::invalid_token: {
+                        std::println("invalid token : {}", err.token_index);
+                    }
+                    case parser_error_type::unexpected_token: {
+                        std::println("unexpected {} at index {}", err.ctx.expected, err.token_index);
+                    }
+                    case parser_error_type::unimplemented:
+                        std::println("unimplemented at {}", err.ctx.where);
+                    default: std::println("unknown parser error");
+                }
+            }
+            else {
+                std::println("unknown error");
+            }
+        };
+
+        std::println("diagnostics: ");
+        for(auto& diag: this->diagnostics){
+            auto& unit = units[diag.unit];
+            indent++;
+            std::println("from unit {} ({})", diag.unit, this->strings.string(unit.name_id));
+            std::visit(visitor, diag.err);
+            indent--;
         }
     }
 }

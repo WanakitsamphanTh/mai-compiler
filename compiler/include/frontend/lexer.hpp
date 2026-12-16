@@ -253,6 +253,11 @@ namespace frontend {
             return (cursor >= src.size()) ? '\0' : src[cursor]; 
         }
 
+        char peek_at(uint32_t i) const {
+            uint32_t _cursor = cursor + i;
+            return (_cursor >= src.size()) ? '\0' : src[_cursor]; 
+        }
+
         std::string_view peek_str() const {
             if(cursor >= src.size()) return src.end();
             return src.substr(cursor);
@@ -275,6 +280,7 @@ namespace frontend {
                 advance();
             }
         }
+
         template<class Fn>
         char consume_until(Fn&& fn) {
             while(true){

@@ -5,12 +5,16 @@
 
 namespace frontend {
     namespace ast {
-        using name_id = uint32_t;
-        struct generic_param;
+
+        struct symbol_name;
+        struct generic_name;
+        struct accessed_name;
+
+        struct generic_arg;
 
         struct generic_name {
             name_id name;
-            node_span<generic_param> params;
+            node_span<generic_arg> args;
         };
         
         struct symbol_name {
@@ -20,6 +24,15 @@ namespace frontend {
         struct accessed_name {
             name_id parent;
             symbol child;
+        };
+
+        enum class generic_arg_type {
+            expr, type_expr, ambiguous
+        };
+
+        struct generic_arg {
+            generic_arg_type type;
+            uint64_t index;
         };
 
     }

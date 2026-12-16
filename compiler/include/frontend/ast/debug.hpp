@@ -96,10 +96,10 @@ namespace frontend {
                     write_indent(); std::println("name: {}", f.fn_name);
                     write_indent(); std::println("params: {}:{} (count={})", f.params.argoff, f.params.argoff + f.params.argc, f.params.argc);
                     write_indent(); std::print("return type: ");
-                    if(f.return_type != reserved_type_id()) {
+                    if(!f.return_type.is_reserved()) {
                         std::println("{}", f.return_type);
                     }
-                    else std::println("()");
+                    else std::println("unspecified");
                     write_indent(); std::println("body: ");
                     add_indent();
                         arena.visit(f.body, *this);
@@ -158,11 +158,11 @@ namespace frontend {
                 write_indent(); std::print("member: ");
                 if(e.member.is_error()) std::println("[error symbol]");
                 else {
-                    std::println("{}", e.member.string_id);
+                    std::println("{}:{}", static_cast<uint8_t>(e.member.type), e.member.index);
                 }
             }
             void operator()(const name_expr& n) {
-                write_indent(); std::println("[name] {}", n.sym.string_id);
+                write_indent(); std::println("[name]");
             }
             void operator()(const literal_expr& _) {
                 write_indent(); std::println("literal value");

@@ -16,7 +16,7 @@ namespace frontend {
         }
     }
 
-    std::optional<ast::binary_op> get_comp_op(token_type type) {
+    std::optional<ast::binary_op> get_binary_op(token_type type) {
         switch(type) {
             case token_type::op_greater:
                 return ast::binary_op::gt;
@@ -26,20 +26,10 @@ namespace frontend {
                 return ast::binary_op::lt;
             case token_type::op_less_eq:
                 return ast::binary_op::le;
-            default: return std::nullopt;
-        }
-    }
-    std::optional<ast::binary_op> get_term_op(token_type type) {
-        switch(type) {
             case token_type::op_add:
                 return ast::binary_op::add;
             case token_type::op_minus:
                 return ast::binary_op::sub;
-            default: return std::nullopt;
-        }
-    }
-    std::optional<ast::binary_op> get_factor_op(token_type type) {
-        switch(type) {
             case token_type::op_star:
                 return ast::binary_op::mul;
             case token_type::op_slash:
@@ -62,6 +52,45 @@ namespace frontend {
         }
     }
 
+    std::optional<uint32_t> operator_precedence(ast::binary_op op) {
+        switch(op){
+            using enum ast::binary_op;
+            case logic_or:
+                return 1;
+            case logic_and:
+                return 2;
+
+            case eq:
+            case neq:
+                return 4;
+
+            case gt:
+            case ge:
+            case lt:
+            case le:
+                return 5;
+            
+            case bitwise_or:
+                return 6;
+            case bitwise_and:
+                return 7;
+            
+            case add:
+            case sub:
+                return 8;
+
+            case mul:
+            case div:
+            case mod:
+                return 9;
+
+            default: {
+                return std::nullopt;
+            }
+        }
+        std::unreachable();
+    }
+
     parser::parser(compiler& _compiler, uint32_t uint_id, lexer_output&& ctx)
             : _compiler(_compiler), unit_id(uint_id), ctx(std::move(ctx)), arena(_compiler.get_ast_arena()), cursor(0), in_panic_mode(false) {}
 
@@ -69,103 +98,65 @@ namespace frontend {
         return _compiler.add_diagnostics(unit_id, e);
     }
 
-    parser_result<void> parser::parse() {
+    void parser::parse() {
         while(cursor < ctx.tokens.size()) {
-            if(auto decl = parse_global(); decl) {
-                globals.push_back(*decl);
-            } else return std::unexpected(decl.error());
+            auto decl = parse_global();
+            globals.push_back(decl);
         }
-        return {}; 
     }
 
-    recovery parser::recover() {
-        std::println(stderr, "parser::recover() unimplemented");
-        std::abort();
-    }
-
-    auto parser::parse_global() -> parser_result<ast::decl_id>{
+    auto parser::parse_global() -> ast::decl_id{
         auto token = *advance();
         switch(token.type) {
             case token_type::word_fn:
                 return parse_fn();
             case token_type::word_using:
-                return std::unexpected(parser_error::unimplemented(cursor - 1, __PRETTY_FUNCTION__));
+                throw std::unexpected(parser_error::unimplemented(cursor - 1, __PRETTY_FUNCTION__));
             case token_type::word_data:
                 return parse_data();
             case token_type::word_const: 
-                return std::unexpected(parser_error::unimplemented(cursor - 1, __PRETTY_FUNCTION__));
+                throw std::unexpected(parser_error::unimplemented(cursor - 1, __PRETTY_FUNCTION__));
             default: {
-                return std::unexpected(parser_error::invalid_token(cursor - 1));
+                throw std::unexpected(parser_error::invalid_token(cursor - 1));
             }
         }
     }
 
-    auto parser::parse_data() -> parser_result<ast::decl_id>{
-        auto name = consume(token_type::identifier);
-        if(!name) return std::unexpected(name.error());
-        auto data_name = *name;
-        
-        // TODO add free(...) | union parsing
-        ignore_newline();
-
-        // data type body
-        switch(peek_type()) {
-            case token_type::left_paren: {
-                advance();
-                return std::unexpected(parser_error::unimplemented(cursor - 1, __PRETTY_FUNCTION__));
-            }
-            case token_type::op_assign: {
-                advance();
-                return std::unexpected(parser_error::unimplemented(cursor - 1, __PRETTY_FUNCTION__));
-            }
-            default: {
-                return std::unexpected(parser_error::unexpected_token(cursor));
-            }
-        }
-
-        if(auto result = consume_newline(); !result)
-            return std::unexpected(result.error());
-
-        return std::unexpected(parser_error::unimplemented(cursor - 1, __PRETTY_FUNCTION__));
+    auto parser::parse_data() -> ast::decl_id{
+        throw std::unexpected(parser_error::unimplemented(cursor - 1, __PRETTY_FUNCTION__));
     }
 
-    auto parser::parse_fn() -> parser_result<ast::decl_id> {
+    auto parser::parse_fn() -> ast::decl_id {
         /* parse name */
         auto name = consume(token_type::identifier);
-        if(!name) 
-            return std::unexpected(name.error());
-        auto fn_name = static_cast<uint32_t>(name->val.as_u64());
+        if(!name) {
+            auto id = this->add_diagnostics(name.error());
+            skip_until_newline();
+            return ast::decl_id::from_diagnostics(id);
+        }
+        uint32_t fn_name = name->val.as_u64();
 
         /* TODO: add generics */
         /* parse parameters */
-        auto param = [this]{
-            auto result = parse_fn_parameter();
-            if(result) return *result;
-            else return ast::fn_param::from_diagnostics(add_diagnostics(result.error()));
-        }();
+        auto param = parse_fn_parameter();
         ignore_newline();
 
         /* parse return types*/
-        ast::type_id return_type = ast::reserved_type_id();
-        if(match_and_advance(token_type::op_arrow)) {
-            return_type = [this]{
-                auto result = parse_type_expr();
-                if(result) return *result;
-                else  return ast::bad_type(add_diagnostics(result.error()));
-            }();
-        }
+        ast::type_expr_id return_type = ast::reserved_type_expr_id();
+        if(match_and_advance(token_type::op_arrow))
+            return_type = parse_type_expr();
 
         /* parse body: "=" expr | block */
         ignore_newline();
         ast::expr_id body = [this]{
             if(this->match_and_advance(token_type::op_assign)) {
-                if(auto result = this->parse_expr(); result) {
-                    return *result;
-                } else return ast::expr_id::from_diagnostics(this->add_diagnostics(result.error()));
+                return this->parse_expr();
             } else {
-                if(auto result = this->parse_block(); result) {
-                    return this->arena.add_expr(*result);
-                } else return ast::expr_id::from_diagnostics(this->add_diagnostics(result.error()));
+                auto _block = this->parse_block();
+                return ast::expr_id { 
+                    _block.error ? ast::expr_type::error : ast::expr_type::block, 
+                    _block.index
+                };
             }
         }();
         
@@ -174,34 +165,36 @@ namespace frontend {
         return arena.add_decl(fn);
     }
 
-    auto parser::parse_fn_parameter() -> parser_result<ast::fn_param> {
+    auto parser::parse_fn_parameter() -> ast::fn_param {
         // use shared scratches vector
         auto& param_vec = _compiler.get_scratches().params;
         auto scratch_offset = param_vec.size();
         defer cleanup([&] { param_vec.erase(param_vec.begin() + scratch_offset, param_vec.end()); });
 
         if(auto result = consume(token_type::left_paren); !result)
-            return std::unexpected(result.error());
+            throw std::unexpected(result.error());
         
         while(!match(token_type::right_paren)) {
-            return std::unexpected(parser_error::unimplemented(cursor, __PRETTY_FUNCTION__));
+            throw std::unexpected(parser_error::unimplemented(cursor, __PRETTY_FUNCTION__));
         }
 
         if(auto result = consume(token_type::right_paren); !result)
-            return std::unexpected(result.error());
+            throw std::unexpected(result.error());
 
         auto param = arena.add_params(std::span(param_vec).subspan(scratch_offset));
         return param;
     }
 
-    auto parser::parse_block() -> parser_result<ast::block> {
+    auto parser::parse_block() -> ast::block_id {
         auto& stmt_seq = _compiler.get_scratches().stmt_seq;
         auto stmt_off = stmt_seq.size();
 
-        defer cleanup([stmt_seq, stmt_off] mutable { stmt_seq.erase(stmt_seq.begin() + stmt_off, stmt_seq.end()); });
+        defer cleanup([&stmt_seq, stmt_off] mutable { stmt_seq.erase(stmt_seq.begin() + stmt_off, stmt_seq.end()); });
 
-        if(auto result = consume(token_type::left_brace); !result)
-            return std::unexpected(result.error());
+        if(auto result = consume(token_type::left_brace); !result) {
+            auto id = this->add_diagnostics(result.error());
+            return ast::block_id::from_diagnostics(id);
+        }
 
         ast::expr_id tail = ast::reserved_expr_id();
 
@@ -212,323 +205,193 @@ namespace frontend {
 
             // TODO: handle multiple tail expressions?
             if(match_and_advance(token_type::op_assign)) {
-                tail = [this]{
-                    auto e = this->parse_expr();
-                    if(!e) return ast::expr_id::from_diagnostics(this->add_diagnostics(e.error()));
-                    else return *e;
-                }();
+                tail = this->parse_expr();
                 ignore_newline();
                 break;
             }
 
-            auto stmt = [this]{
-                auto stmt = this->parse_stmt();
-                if(!stmt) 
-                    return ast::stmt_id::from_diagnostics(this->add_diagnostics(stmt.error()));
-                else return *stmt;
-            }();
+            auto stmt = this->parse_stmt();
             stmt_seq.push_back(stmt);
         }
 
-        if(auto result = consume(token_type::right_brace); !result)
-            return std::unexpected(result.error());
+        if(auto result = consume(token_type::right_brace); !result) {
+            this->add_diagnostics(result.error());
+            skip_until_newline();
+        }
 
         auto span = arena.add_stmt_seq(std::span<const ast::stmt_id>(stmt_seq).subspan(stmt_off));
-        ast::block _block { span, tail };
 
-        return _block;
+        return this->arena.add_block({ span, tail });
     }
 
-    auto parser::parse_stmt() -> parser_result<ast::stmt_id> {
+    auto parser::parse_stmt() -> ast::stmt_id {
         auto tok = *peek_type();
         switch(tok) {
-            case token_type::word_let: return std::unexpected(parser_error::unimplemented(cursor, __PRETTY_FUNCTION__));
-            case token_type::word_const: return std::unexpected(parser_error::unimplemented(cursor,__PRETTY_FUNCTION__));
-            case token_type::word_using: return std::unexpected(parser_error::unimplemented(cursor,__PRETTY_FUNCTION__));
+            case token_type::word_let: throw std::unexpected(parser_error::unimplemented(cursor, __PRETTY_FUNCTION__));
+            case token_type::word_const: throw std::unexpected(parser_error::unimplemented(cursor,__PRETTY_FUNCTION__));
+            case token_type::word_using: throw std::unexpected(parser_error::unimplemented(cursor,__PRETTY_FUNCTION__));
 
-            case token_type::word_return: return std::unexpected(parser_error::unimplemented(cursor, __PRETTY_FUNCTION__));
-            case token_type::word_break: return std::unexpected(parser_error::unimplemented(cursor, __PRETTY_FUNCTION__));
-            case token_type::word_continue: return std::unexpected(parser_error::unimplemented(cursor, __PRETTY_FUNCTION__));
-            case token_type::word_region: return std::unexpected(parser_error::unimplemented(cursor, __PRETTY_FUNCTION__));
-            case token_type::left_brace: 
-                return parse_block().transform([this](const auto& b) { return this->arena.add_stmt(b); });
+            case token_type::word_return: throw std::unexpected(parser_error::unimplemented(cursor, __PRETTY_FUNCTION__));
+            case token_type::word_break: throw std::unexpected(parser_error::unimplemented(cursor, __PRETTY_FUNCTION__));
+            case token_type::word_continue: throw std::unexpected(parser_error::unimplemented(cursor, __PRETTY_FUNCTION__));
+            case token_type::word_region: throw std::unexpected(parser_error::unimplemented(cursor, __PRETTY_FUNCTION__));
+            case token_type::left_brace: {
+                auto id = parse_block();
+                return ast::stmt_id { 
+                    id.error ? ast::stmt_type::error : ast::stmt_type::block, 
+                    id.index 
+                };
+            }
 
             default: return parse_assignment();
         }
     }
 
-    auto parser::parse_assignment() -> parser_result<ast::stmt_id> {
+    auto parser::parse_assignment() -> ast::stmt_id {
         auto e = parse_expr();   
         auto assign_op = this->peek_type().and_then(get_assign_op);
         if(assign_op){
             advance();
-            auto lhs = [this, &e]{
-                if(e) return *e;
-                else return ast::expr_id::from_diagnostics(this->add_diagnostics(e.error()));
-            }();
-            auto rhs = [this](){
-                auto result = parse_expr();
-                if(result) return *result;
-                else return ast::expr_id::from_diagnostics(this->add_diagnostics(result.error()));
-            }();
-            ast::assignment assign { *assign_op, lhs, rhs };
+            auto rhs = parse_expr();
+            ast::assignment assign { *assign_op, e, rhs };
             return this->arena.add_stmt(assign);
         }
-        else return e.transform([](auto id) { return ast::stmt_id::from_expr_id(id); });
+        else return ast::stmt_id::from_expr_id(e);;
     }
 
-    auto parser::parse_type_expr() -> parser_result<ast::type_id>{
+    auto parser::parse_type_expr() -> ast::type_expr_id {
         if(match_and_advance(token_type::op_exclamation)) 
-            return ast::primitive_type_id(ast::type_kind::never);
+            return ast::type_expr_id { ast::type_kind::never, 0 };
         else if(match_and_advance(token_type::left_paren)) {
-            if(match_and_advance(token_type::right_paren)) {
-                return ast::primitive_type_id(ast::type_kind::unit);
-            }
+            if(match_and_advance(token_type::right_paren))
+                return ast::type_expr_id { ast::type_kind::unit, 0 };
             else {
-                auto cursor = this->cursor;
-                while(peek().has_value() && !match(token_type::right_paren)) {
-                    advance();
-                }
-                if(auto result = consume(token_type::right_paren); !result)
-                    return std::unexpected(result.error());
-                return std::unexpected(parser_error::unimplemented(cursor, __PRETTY_FUNCTION__));
+                cursor--;
+                return parse_type_tuple();
             }
         }
-        else return std::unexpected(parser_error::unimplemented(cursor, __PRETTY_FUNCTION__));
+        else {
+            if(match_and_advance(token_type::op_ampersand)) return parse_ref_type_expr();
+            throw std::unexpected(parser_error::unimplemented(cursor, __PRETTY_FUNCTION__));
+        }
     }    
 
-    auto parser::parse_expr() -> parser_result<ast::expr_id> {
+    auto parser::parse_type_tuple() -> ast::type_expr_id {
+        throw std::unexpected(parser_error::unimplemented(cursor, __PRETTY_FUNCTION__));
+    }
+
+    auto parser::parse_ref_type_expr() -> ast::type_expr_id {
+        std::optional<ast::ref_kind> ref_kind;
+        std::optional<ast::ref_region> ref_reg;
+
+        auto qualifier = [this] {
+            if(this->match_and_advance(token_type::word_mut)) {
+                return ast::ref_qualifier::mut;;
+            } else if(this->match_and_advance(token_type::word_uninit)) {
+                return ast::ref_qualifier::uninit;;
+            } else if(this->match_and_advance(token_type::word_raw)) {
+                return ast::ref_qualifier::raw;;
+            } else {
+                return ast::ref_qualifier::immut;
+            }
+        }();
+
+        
+        if(this->match_and_advance(token_type::word_strong)) {
+            ref_kind = ast::ref_kind::strong;
+        }
+        else if(this->match_and_advance(token_type::word_weak)) {
+            ref_kind = ast::ref_kind::weak;
+        }
+        else if(this->match_and_advance(token_type::word_own)) {
+            ref_kind = ast::ref_kind::own;
+        } 
+        
+
+        if(this->match_and_advance(token_type::apostrophy)) {
+            auto reg_name = this->consume(token_type::identifier);
+            if(!reg_name) ref_reg = ast::error_reg_ref { this->add_diagnostics(reg_name.error()) };
+            else {
+                auto txt = this->_compiler.get_stringpool().string(static_cast<uint32_t>(reg_name->val.as_u64()));
+                if(txt.compare("_") == 0) {
+                    ref_reg = ast::infer_reg_ref{};
+                } if(txt.compare("heap") == 0) {
+                    ref_reg = ast::heap_ref{};
+                } else {
+                    auto sym = ast::symbol::from_token(*reg_name);
+                    auto name_id = this->arena.add_name(ast::symbol_name { sym });
+                    ref_reg = ast::symbol_reg_ref { name_id };
+                }
+            }
+        }
+
+        auto target = parse_type_expr();
+
+        if(ref_kind) {
+            auto reg = [&ref_reg] -> ast::ref_region { if(ref_reg) return *ref_reg; else return ast::heap_ref{}; }();
+            ast::smart_reference_type_expr e { qualifier, *ref_kind, reg, target };
+            auto id = this->arena.add_type_expr(e);
+            return id;
+        }
+        else {
+            // TODO: add error handling for invalid reference
+            ast::reference_type_expr e { qualifier, target };
+            auto id = this->arena.add_type_expr(e);
+            return id;
+        }
+
+    }
+    
+    auto parser::parse_slice_type_expr() -> ast::type_expr_id {
+        throw std::unexpected(parser_error::unimplemented(cursor, __PRETTY_FUNCTION__));
+    }
+    auto parser::parse_name_type_expr() -> ast::type_expr_id {
+        throw std::unexpected(parser_error::unimplemented(cursor, __PRETTY_FUNCTION__));
+    }
+
+    auto parser::parse_expr() -> ast::expr_id {
         auto tok = *peek_type();
         switch(tok) {
             case token_type::word_if:
-                return std::unexpected(parser_error::unimplemented(cursor, __PRETTY_FUNCTION__));
+                throw std::unexpected(parser_error::unimplemented(cursor, __PRETTY_FUNCTION__));
             case token_type::word_while:
-                return std::unexpected(parser_error::unimplemented(cursor, __PRETTY_FUNCTION__));
+                throw std::unexpected(parser_error::unimplemented(cursor, __PRETTY_FUNCTION__));
             case token_type::word_for:
-                return std::unexpected(parser_error::unimplemented(cursor, __PRETTY_FUNCTION__));
+                throw std::unexpected(parser_error::unimplemented(cursor, __PRETTY_FUNCTION__));
             case token_type::word_loop:
-                return std::unexpected(parser_error::unimplemented(cursor, __PRETTY_FUNCTION__));
-            case token_type::left_brace:
-                return parse_block().transform([this](const auto& b) { return this->arena.add_expr(b); });
+                throw std::unexpected(parser_error::unimplemented(cursor, __PRETTY_FUNCTION__));
+            case token_type::left_brace: {
+                    auto id = parse_block();
+                    return ast::expr_id {
+                        id.error ? ast::expr_type::error : ast::expr_type::block,
+                        id.index
+                    };
+                }
             default:
                 return parse_formula_expr();
         }
     }
-    auto parser::parse_formula_expr() -> parser_result<ast::expr_id> {
-        return parse_or();
-    }
-    
-    auto parser::parse_or() -> parser_result<ast::expr_id> { 
-        return parse_and()
-                .and_then([this](auto left) -> parser_result<ast::expr_id> {
-                    while(true) {
-                        auto op = peek_past_newline();
-                        if(!op) break;
-                        auto [tok, off] = *peek_past_newline();
-                        if(tok.type == token_type::word_or) {
-                            this->advance_past(off);
-                            auto right = [this]{
-                                auto result = parse_and();
-                                if(!result) return ast::expr_id::from_diagnostics(add_diagnostics(result.error()));
-                                else return *result;
-                            }();
-
-                            auto e = ast::binary_expr {
-                                        ast::binary_op::logic_or,
-                                        left,
-                                        right
-                                    };
-                            left = this->arena.add_expr(e);
-                        } else break;
-                    }
-                    return left;
-                });
+    auto parser::parse_formula_expr() -> ast::expr_id {
+        return parse_binary(0);
     }
 
-    auto parser::parse_and() -> parser_result<ast::expr_id> {
-        return parse_eq()
-                .and_then([this](auto left) -> parser_result<ast::expr_id> {
-                    while(true) {
-                        auto op = peek_past_newline();
-                        if(!op) break;
-                        auto [tok, off] = *peek_past_newline();
-                        if(tok.type == token_type::word_and) {
-                            this->advance_past(off);
-                            auto right = [this]{
-                                auto result = parse_eq();
-                                if(!result) return ast::expr_id::from_diagnostics(add_diagnostics(result.error()));
-                                else return *result;
-                            }();
-                            auto e = ast::binary_expr {
-                                        ast::binary_op::logic_and,
-                                        left,
-                                        right
-                                    };
-                            left = this->arena.add_expr(e);
-                        } else
-                            break;
-                    }
-                    return left;
-                });
+    auto parser::parse_binary(uint32_t min_prec) -> ast::expr_id {
+        auto lhs = parse_unary();
+        while(true){
+            auto op = peek_type().and_then(get_binary_op);
+            auto prec = op.and_then(operator_precedence);
+            if(!prec.has_value() || *prec < min_prec) {
+                break;
+            }
+            advance();
+            auto rhs = parse_binary(*prec + 1);
+            auto e = ast::binary_expr { *op, lhs, rhs };
+            lhs = this->arena.add_expr(e);
+        }
+        return lhs;
     }
-    auto parser::parse_eq() -> parser_result<ast::expr_id> {
-        return parse_comp()
-                .and_then([this](auto left) -> parser_result<ast::expr_id> {
-                    while(true) {
-                        auto op = peek_past_newline();
-                        if(!op) break;
-                        auto [tok, off] = *peek_past_newline();
-                        if(tok.type == token_type::op_equal || tok.type == token_type::op_not_equal) {
-                            auto op = tok.type == token_type::op_equal ? ast::binary_op::eq : ast::binary_op::neq;
-                            this->advance_past(off);
-                            auto right = [this]{
-                                auto result = parse_comp();
-                                if(result) return *result;
-                                else return ast::expr_id::from_diagnostics(add_diagnostics(result.error()));
-                            }();
-                            auto e = ast::binary_expr {
-                                        op,
-                                        left,
-                                        right
-                                    };
-                            left = this->arena.add_expr(e);
-                        } else
-                            break;
-                    }
-                    return left;
-                });
-    }
-    auto parser::parse_comp() -> parser_result<ast::expr_id> {
-        return parse_bw_or()
-                .and_then([this](auto left) -> parser_result<ast::expr_id> {
-                    while(true) {
-                        auto op = peek_past_newline();
-                        if(!op) break;
-                        auto [tok, off] = *peek_past_newline();
-                        if(auto op = get_comp_op(tok.type)) {
-                            this->advance_past(off);
-                            auto right = [this]{
-                                auto result = parse_bw_or();
-                                if(result) return *result;
-                                else return ast::expr_id::from_diagnostics(add_diagnostics(result.error()));
-                            }();
-                            auto e = ast::binary_expr {
-                                        *op,
-                                        left,
-                                        right    
-                                    };
-                            left = this->arena.add_expr(e);
-                        } else
-                            break;
-                    }
-                    return left;
-                });
-    }
-    auto parser::parse_bw_or() -> parser_result<ast::expr_id> {
-        return parse_bw_and()
-                .and_then([this](auto left) -> parser_result<ast::expr_id> {
-                    while(true) {
-                        auto op = peek_past_newline();
-                        if(!op) break;
-                        auto [tok, off] = *peek_past_newline();
-                        if(tok.type == token_type::op_bitwise_or) {
-                            this->advance_past(off);
-                            auto right = [this]{
-                                auto result = parse_bw_and();
-                                if(result) return *result;
-                                else return ast::expr_id::from_diagnostics(add_diagnostics(result.error()));
-                            }();
-                            auto e = ast::binary_expr {
-                                        ast::binary_op::bitwise_or,
-                                        left,
-                                        right
-                                    };
-                            left = this->arena.add_expr(e);
-                        } else
-                            break;
-                    }
-                    return left;
-                });
-    }
-    auto parser::parse_bw_and() -> parser_result<ast::expr_id> {
-        return parse_term()
-                .and_then([this](auto left) -> parser_result<ast::expr_id> {
-                    while(true) {
-                        auto op = peek_past_newline();
-                        if(!op) break;
-                        auto [tok, off] = *peek_past_newline();
-                        if(tok.type == token_type::op_bitwise_and) {
-                            this->advance_past(off);
-                            auto right = [this]{
-                                auto result = parse_term();
-                                if(result) return *result;
-                                else return ast::expr_id::from_diagnostics(add_diagnostics(result.error()));
-                            }();
-                            auto e = ast::binary_expr {
-                                        ast::binary_op::bitwise_and,
-                                        left,
-                                        right
-                                    };
-                            left = this->arena.add_expr(e);
-                        } else
-                            break;
-                    }
-                    return left;
-                });
-    }
-    auto parser::parse_term() -> parser_result<ast::expr_id> {
-        return parse_factor()
-                .and_then([this](auto left) -> parser_result<ast::expr_id> {
-                    while(true) {
-                        auto entry = peek_past_newline();
-                        if(!entry) break;
-                        auto [tok, off] = *entry;
-                        if(auto op = get_term_op(tok.type)) {
-                            this->advance_past(off);
-                            auto right = [this]{
-                                auto result = parse_factor();
-                                if(result) return *result;
-                                else return ast::expr_id::from_diagnostics(add_diagnostics(result.error()));
-                            }();
-                            auto e = ast::binary_expr {
-                                        *op,
-                                        left,
-                                        right
-                                    };
-                            left = this->arena.add_expr(e);
-                        } else break;
-                    }
-                    return left;
-                });
-    }
-
-    auto parser::parse_factor() -> parser_result<ast::expr_id> {
-        return parse_unary()
-                .and_then([this](auto left) -> parser_result<ast::expr_id> {
-                    while(true) {
-                        auto entry = peek_past_newline();
-                        if(!entry) break;
-                        auto [tok, off] = *entry;
-                        if(auto op = get_factor_op(tok.type)) {
-                            this->advance_past(off);
-                            auto right = [this]{
-                                auto result = parse_unary();
-                                if(result) return *result;
-                                else return ast::expr_id::from_diagnostics(add_diagnostics(result.error()));
-                            }();
-                            auto e = ast::binary_expr {
-                                *op,
-                                left,
-                                right
-                            };
-                            left = this->arena.add_expr(e);
-                        } else break;
-                    }
-                    return left;
-                });
-    }
-    
-    auto parser::parse_unary() -> parser_result<ast::expr_id> {
+        
+    auto parser::parse_unary() -> ast::expr_id {
         auto op = peek_type()
             .and_then([this](auto type){
                 return get_unary_op(type)
@@ -540,61 +403,33 @@ namespace frontend {
         auto operand = parse_call();
 
         if(op) {
-            auto _operand = [this, operand, op]{ 
-                if(operand) return *operand;
-                else return ast::expr_id::from_diagnostics(add_diagnostics(operand.error()));
-            }();
             ast::unary_expr e {
                 *op,
-                _operand
+                operand
             };
             return this->arena.add_expr(e);
         } else return operand;
     }
 
-    auto parser::parse_call() -> parser_result<ast::expr_id> {
+    auto parser::parse_call() -> ast::expr_id {
         auto callee = parse_primary();
         while(true) {
             if(match(token_type::left_paren)){
-                auto param = [this]{
-                    auto result = parse_fn_arg();
-                    if(result) return *result;
-                    else return ast::node_span<ast::expr_id>::from_diagnostics(this->add_diagnostics(result.error()));
-                }();
-
-                auto callee_e = [this, &callee] mutable {
-                    if(callee) return *callee;
-                    else return ast::expr_id::from_diagnostics(this->add_diagnostics(callee.error()));
-                }(); 
-
-                ast::call_expr call { callee_e, param};
-                callee.emplace(this->arena.add_expr(call));
+                auto param = parse_fn_arg_or_tuple();
+                ast::call_expr call { callee, param};
+                callee = this->arena.add_expr(call);
             } else if(this->match_and_advance(token_type::left_bracket)) {
-                auto index = [this]{
-                    auto result = this->parse_formula_expr();
-                    if(result) return *result;
-                    else return ast::expr_id::from_diagnostics(this->add_diagnostics(result.error()));
-                }();
+                auto index = this->parse_formula_expr();
+                ignore_newline();
                 if(auto result = consume(token_type::right_bracket); !result) {
-                    return std::unexpected(result.error());
+                    this->add_diagnostics(result.error());
+                    skip_until_newline();
                 }
-                auto callee_e = [this, &callee] mutable {
-                    if(callee) return *callee;
-                    else return ast::expr_id::from_diagnostics(this->add_diagnostics(callee.error()));
-                }();
-                auto e = ast::index_expr { callee_e, index };
+                auto e = ast::index_expr { callee, index };
                 callee = this->arena.add_expr(e);
             } else if(match_and_advance(token_type::dot)) {
-                auto name = [this]{
-                    auto result = this->parse_name();
-                    if(result) return *result;
-                    else return ast::symbol::error_symbol(this->add_diagnostics(result.error()));
-                }();
-                auto callee_e = [this, &callee] mutable {
-                    if(callee) return *callee;
-                    else return ast::expr_id::from_diagnostics(this->add_diagnostics(callee.error()));
-                }();
-                auto e = ast::access_expr { callee_e, name };
+                auto name = this->parse_name();
+                auto e = ast::access_expr { callee, name };
                 callee = this->arena.add_expr(e);
             } else break;
         }
@@ -602,7 +437,7 @@ namespace frontend {
     }
 
 
-    auto parser::parse_primary() -> parser_result<ast::expr_id> {
+    auto parser::parse_primary() -> ast::expr_id {
         // TODO add others
         if(match(token_type::identifier)) {       // parse name
             return parse_name_expr();
@@ -610,8 +445,10 @@ namespace frontend {
             ignore_newline();
             auto e = parse_formula_expr();
             ignore_newline();
-            if(auto result = consume(token_type::right_paren); !result) 
-                return std::unexpected(result.error());
+            if(auto result = consume(token_type::right_paren); !result) {
+                this->add_diagnostics(result.error());
+                skip_until_newline();
+            }
             return e;
         } else if(auto lit = match_and_advance(token_type::integer_literal)) {
             auto e = ast::literal_expr::from_token(*lit);
@@ -624,46 +461,55 @@ namespace frontend {
             return arena.add_expr(e);
         }
         else {
-            return std::unexpected(parser_error::unimplemented(cursor, __PRETTY_FUNCTION__));
+            throw std::unexpected(parser_error::unimplemented(cursor, __PRETTY_FUNCTION__));
         }
     }
 
-    auto parser::parse_fn_arg() -> parser_result<ast::node_span<ast::expr_id>> {
-        if(auto result = consume(token_type::left_paren); !result)
-            return std::unexpected(result.error());
+    auto parser::parse_fn_arg_or_tuple() -> ast::node_span<ast::expr_id> {
+        if(auto result = consume(token_type::left_paren); !result) {
+            auto id = this->add_diagnostics(result.error());
+            return ast::node_span<ast::expr_id>::from_diagnostics(id);
+        }
 
         auto vec = _compiler.get_scratches().args;
         auto off = vec.size();
-        defer cleanup([vec, off] mutable { vec.erase(vec.begin() + off, vec.end()); });
+        defer cleanup([&vec, off] mutable { vec.erase(vec.begin() + off, vec.end()); });
 
         while(peek() && !match(token_type::right_paren)) {
             ignore_newline();
-            ast::expr_id arg = [this]{
-                auto result = this->parse_formula_expr();
-                if(result) return *result;
-                else return ast::expr_id::from_diagnostics(this->add_diagnostics(result.error()));
-            }();
+            ast::expr_id arg = this->parse_formula_expr();
             vec.push_back(arg);
             if(match_and_advance(token_type::comma)) {
                 ignore_newline();
             } else break;
         }
 
-        if(auto result = consume(token_type::right_paren); !result)
-            return std::unexpected(result.error());
+        if(auto result = consume(token_type::right_paren); !result) {
+            auto id = this->add_diagnostics(result.error());
+            skip_until_newline();
+            return ast::node_span<ast::expr_id>::from_diagnostics(id);
+        }
+
         auto fn_arg = this->arena.add_expr_seq(std::span(vec).subspan(off));
         return fn_arg;
     }
 
-    auto parser::parse_name_expr() -> parser_result<ast::expr_id>{
-        auto id = consume(token_type::identifier);
-        auto e = ast::name_expr { ast::symbol::from_token(*id) };
+    auto parser::parse_name_expr() -> ast::expr_id{
+        auto name = parse_name();
+        ast::name_expr e { name };
         return arena.add_expr(e);
     }
 
-    auto parser::parse_name() -> parser_result<ast::symbol> {
-        return consume(token_type::identifier)
-                .transform([this](auto id) { return ast::symbol::from_token(id); });
+    auto parser::parse_name() -> ast::name_id {
+         // TODO: add generics and ::
+        auto result = consume(token_type::identifier);
+        if(result) {
+            auto sym = ast::symbol::from_token(*result); 
+            return this->arena.add_name(ast::symbol_name { sym });
+        } else {
+            auto id = this->add_diagnostics(result.error());
+            return ast::name_id::from_diagnostics(id);
+        }
     }
 
     

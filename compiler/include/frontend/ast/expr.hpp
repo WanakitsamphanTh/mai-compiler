@@ -17,6 +17,7 @@ namespace frontend {
             shl, shr,
             eq, neq, gt, ge, lt, le
         };
+        
         enum class unary_op {
             minus, logic_not, bitwise_not
         };
@@ -37,7 +38,7 @@ namespace frontend {
             node_span<expr_id> args;
         };
         struct name_expr {
-            symbol sym;
+            name_id name;
         };
         struct index_expr {
             expr_id indexed;
@@ -45,7 +46,7 @@ namespace frontend {
         };
         struct access_expr {
             expr_id lhs;
-            symbol member;
+            name_id member;
         };
         struct instant_expr {
             symbol _typename;

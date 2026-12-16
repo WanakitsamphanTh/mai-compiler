@@ -1,14 +1,18 @@
 #pragma once
 #include <functional>
+#include <type_traits>
 #include <vector>
 #include <variant>
 #include <utility>
 #include <span>
+#include "def.hpp"
 #include "expr.hpp"
 #include "frontend/ast/def.hpp"
 #include "frontend/ast/decl.hpp"
 #include "frontend/ast/stmt.hpp"
 #include "frontend/ast/expr.hpp"
+#include "name.hpp"
+#include "type.hpp"
 
 namespace frontend {
     namespace ast {
@@ -41,9 +45,20 @@ namespace frontend {
             std::vector<using_decl> _using;
             std::vector<fn_decl> fn;
             std::vector<impl_decl> impl;
+            // name
+            std::vector<generic_name> _gen_names;
+            std::vector<symbol_name> _sym_names;
+            std::vector<accessed_name> _acc_names;
+            // type expressions
+            std::vector<name_type_expr> _name_types;
+            std::vector<slice_type_expr> _slices;
+            std::vector<reference_type_expr> _refs;
+            std::vector<smart_reference_type_expr> _smart_refs;
 
             // others
             std::vector<param> params;
+            std::vector<generic_param> gen_params;
+
             std::vector<stmt_id> stmt_seqs;
             std::vector<expr_id> expr_seqs;
 
@@ -51,6 +66,12 @@ namespace frontend {
                 ast_arena() = default;
                 ast_arena(const ast_arena&) = delete;
                 ast_arena(ast_arena&&) = default;
+
+                block_id add_block(block b) {
+                    auto index = this->_block.size();
+                    this->_block.push_back(b);
+                    return { false, index };
+                }
 
                 expr_id add_expr(auto&& e) {
                     expr_id id;
@@ -177,6 +198,57 @@ namespace frontend {
                     }
                     return id;
                 }
+
+                type_expr_id add_type_expr(auto&& e) {
+                    type_expr_id id;
+                    using T = std::remove_cvref_t<decltype(e)>;
+                    if constexpr(std::is_same_v<T, name_type_expr>) {
+                        id.kind = type_kind::name;
+                        id.index = this->_name_types.size();
+                        this->_name_types.push_back(e);
+                    }
+                    else if constexpr(std::is_same_v<T, slice_type_expr>){
+                        id.kind = type_kind::slice;
+                        id.index = this->_slices.size();
+                        this->_slices.push_back(e);
+                    }
+                    else if constexpr(std::is_same_v<T, reference_type_expr>){
+                        id.kind = type_kind::reference;
+                        id.index = this->_refs.size();
+                        this->_refs.push_back(e);
+                    }
+                    else if constexpr(std::is_same_v<T, smart_reference_type_expr>){
+                        id.kind = type_kind::smart_reference;
+                        id.index = this->_smart_refs.size();
+                        this->_smart_refs.push_back(e);
+                    }
+                    else {
+                        static_assert([]{ return false; }(), ": not a type expression or unimplemented.");
+                    }
+                    return id;
+                }
+
+                name_id add_name(auto&& n) {
+                    name_id id;
+                    using T = std::remove_cvref_t<decltype(n)>;
+                    if constexpr(std::is_same_v<T, accessed_name>) {
+                        id.type = name_type::access;
+                        id.index = this->_acc_names.size();
+                        this->_acc_names.push_back(n);
+                    } else if constexpr(std::is_same_v<T, generic_name>) {
+                        id.type = name_type::generic;
+                        id.index = this->_gen_names.size();
+                        this->_gen_names.push_back(n);
+                    } else if constexpr(std::is_same_v<T, symbol_name>) {
+                        id.type = name_type::symbol;
+                        id.index = this->_sym_names.size();
+                        this->_sym_names.push_back(n);
+                    } else {
+                        static_assert([]{return false;}(), "not a name object");
+                    }
+                    return id;
+                }
+
                 stmt_id add_expr_stmt(auto&& e) {
                     auto e_id = add_expr(e);
                     return { stmt_type::expr, static_cast<uint8_t>(e_id.type), e_id.index };
@@ -226,6 +298,21 @@ namespace frontend {
                 }
 
                 template<class Self, class F>
+                auto visit_all_type_exprs(this Self& self, F&& visitor) {
+                    for(auto& _name: self._name_types) visitor(_name);
+                    for(auto& _slice: self._slices) visitor(_slice);
+                    for(auto& _ref: self._refs) visitor(_ref);
+                    for(auto& _ref: self._smart_refs) visitor(_ref);
+                }
+
+                template<class Self, class F>
+                auto visit_all_names(this Self& self, F&& visitor) {
+                    for(auto& sym: self._sym_names) visitor(sym);
+                    for(auto& gen: self._gen_names) visitor(gen);
+                    for(auto& acc: self._acc_names) visitor(acc);
+                }
+
+                template<class Self, class F>
                 auto visit(this Self& self, expr_id id, F&& visitor) {
                     auto e_index = id.index;
                     switch(id.type) {
@@ -255,7 +342,7 @@ namespace frontend {
                     switch(id.type) {
                         using enum ast::stmt_type;
                         case _return:
-                            return std::invoke(std::forward<F>(visitor), self._if[id.index]);
+                            return std::invoke(std::forward<F>(visitor), self._return[id.index]);
                         case _break:
                             return std::invoke(std::forward<F>(visitor), self._break[id.index]);
                         case _continue:
@@ -291,6 +378,35 @@ namespace frontend {
                         case impl: return std::invoke(std::forward<F>(visitor), self.impl[id.index]);
                         case error: return visitor.visit_error(id);
                         default: std::unreachable();
+                    }
+                }
+
+                template<class Self, class F>
+                auto visit(this Self& self, name_id id, F&& visitor) {
+                    switch(id.type) {
+                        case name_type::symbol: return std::invoke(std::forward<F>(visitor), self._sym_names[id.index]);
+                        case name_type::generic: return std::invoke(std::forward<F>(visitor), self._gen_names[id.index]);
+                        case name_type::access: return std::invoke(std::forward<F>(visitor), self._acc_names[id.index]);
+                        case name_type::error: return visitor.visit_error(id);
+                        default: std::unreachable();
+                    }
+                }
+
+                template<class Self, class F>
+                auto visit(this Self& self, type_expr_id id, F&& visitor) {
+                    if(id.is_primitive()) return std::invoke(std::forward<F>(visitor), id.kind);
+                    else if(id.is_bad_type()) {
+                        return visitor.visit_error(id);
+                    }
+                    else if(id.is_non_primitive()) {
+                        switch(id.kind) {
+                            using enum type_kind;
+                            case name: return std::invoke(std::forward<F>(visitor), self.slices[id.index]);
+                            case slice: return std::invoke(std::forward<F>(visitor),  self._slices[id.index]);
+                            case reference: return std::invoke(std::forward<F>(visitor),  self._refs[id.index]);
+                            case smart_reference: return std::invoke(std::forward<F>(visitor),  self._smart_refs[id.index]);
+                            default: std::unreachable();
+                        }
                     }
                 }
 
