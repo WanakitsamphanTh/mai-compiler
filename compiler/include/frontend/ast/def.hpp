@@ -78,7 +78,7 @@ namespace frontend {
             constexpr static stmt_id from_expr_id(expr_id id) {
                 return { stmt_type::expr, static_cast<uint8_t>(id.type), id.index};
             }
-            constexpr static stmt_id from_decl_id(expr_id id) {
+            constexpr static stmt_id from_decl_id(decl_id id) {
                 return { stmt_type::decl, static_cast<uint8_t>(id.type), id.index};
             }
             constexpr expr_id into_expr_id() {
@@ -108,6 +108,7 @@ namespace frontend {
         };
 
 
+        constexpr symbol_id reserved_symbol_id() { return std::numeric_limits<uint32_t>::max(); }
         constexpr expr_id reserved_expr_id() { return {expr_type::invalid, 0}; }
         constexpr decl_id reserved_declid() { return {decl_type::invalid, 0}; }
         constexpr stmt_id reserved_stmt_id() { return {stmt_type::invalid, static_cast<uint8_t>(expr_type::invalid), 0}; }

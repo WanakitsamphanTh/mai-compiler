@@ -18,12 +18,12 @@ impl Token {
     fn is_number(&self) bool = !self.is_op()
 }
 
-data BinaryOp free := Add + Sub + Mul + Div
-data UnaryOp free := Minus
+data BinaryOp free = Add + Sub + Mul + Div
+data UnaryOp free = Minus
 
 data<'r> Expr =
-    Binary(BinaryOp, &'r own Expr, &'r own Expr)
-    + Unary(UnaryOp, &'r own Expr)
+    Binary(BinaryOp, &own 'r Expr, &own 'r Expr)
+    + Unary(UnaryOp, &own 'r Expr)
     + Int(i64)
 
 impl<'r> Expr<'r> {
@@ -46,12 +46,12 @@ impl<'r> Expr<'r> {
 }
 
 fn main() {
-    let a = new own Expr.Binary(
+    let a = new own Expr::Binary(
             BinaryOp.Add, 
-            new own Expr.Int(0), 
-            new own Expr.Int(1)
+            new own Expr::Int(0), 
+            new own Expr::Int(1)
         )
-    let b = new own Expr.Unary(UnaryOp.Minus, a)
+    let b = new own Expr::Unary(UnaryOp::Minus, a)
     let c = b.eval()
     println(c)
 }

@@ -16,7 +16,7 @@ void report_mem() {
 }
 
 int main(int argc, char** argv) {
-    report_mem();
+    struct mallinfo2 start_mi = mallinfo2();
 
     try {
 
@@ -43,8 +43,10 @@ int main(int argc, char** argv) {
         std::println("elapsed time: {}", elapsed_ns);
         std::println("sizeof(compiler): {}", sizeof(frontend::compiler));
 
-        report_mem();
-    } catch(const frontend::parser_error& e) {
+        struct mallinfo2 end_mi = mallinfo2();
+        std::println("Heap allocated (uordblks): {} bytes", end_mi.uordblks - start_mi.uordblks);
+    } catch(const std::unexpected<frontend::parser_error>& err) {
+        auto e = err.error();
         std::println(stderr, "catched parser error: ");
         if(e.type == frontend::parser_error_type::unimplemented) {
             std::println(stderr, "unimplemented at {}", e.ctx.where);

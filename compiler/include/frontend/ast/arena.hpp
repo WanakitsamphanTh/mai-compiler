@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include <functional>
 #include <type_traits>
 #include <vector>
@@ -11,7 +12,11 @@
 #include "frontend/ast/decl.hpp"
 #include "frontend/ast/stmt.hpp"
 #include "frontend/ast/expr.hpp"
+#include "frontend/ast/scope.hpp"
+#include "frontend/ast/symbol.hpp"
 #include "name.hpp"
+#include "scope.hpp"
+#include "symbol.hpp"
 #include "type.hpp"
 
 namespace frontend {
@@ -47,18 +52,24 @@ namespace frontend {
             std::vector<impl_decl> impl;
             // name
             std::vector<generic_name> _gen_names;
-            std::vector<symbol_name> _sym_names;
             std::vector<accessed_name> _acc_names;
+            std::vector<symbol_name> _sym_names;
+            std::vector<symbol_id> _sym_bindings;
+
             // type expressions
             std::vector<name_type_expr> _name_types;
             std::vector<slice_type_expr> _slices;
             std::vector<reference_type_expr> _refs;
             std::vector<smart_reference_type_expr> _smart_refs;
 
+            // symbols
+            std::vector<symbol> symbols; // side table for name_type_expr
+
             // others
             std::vector<param> params;
             std::vector<generic_param> gen_params;
 
+            std::vector<symbol_id> symbol_seqs;
             std::vector<stmt_id> stmt_seqs;
             std::vector<expr_id> expr_seqs;
 
@@ -116,6 +127,10 @@ namespace frontend {
                         id.type = expr_type::_for;
                         id.index = this->_for.size();
                         this->_for.push_back(e);
+                    } else if constexpr(std::is_same_v<T, loop_expr>) {
+                        id.type = expr_type::_loop;
+                        id.index = this->loop.size();
+                        this->loop.push_back(e);
                     } else if constexpr(std::is_same_v<T, frontend::ast::block>) {
                         id.type = expr_type::block;
                         id.index = this->_block.size();
@@ -242,10 +257,17 @@ namespace frontend {
                     } else if constexpr(std::is_same_v<T, symbol_name>) {
                         id.type = name_type::symbol;
                         id.index = this->_sym_names.size();
+                        this->_sym_bindings.push_back(reserved_symbol_id());
                         this->_sym_names.push_back(n);
                     } else {
                         static_assert([]{return false;}(), "not a name object");
                     }
+                    return id;
+                }
+
+                symbol_id add_symbol(const symbol& sym) {
+                    auto id = this->symbols.size();
+                    this->symbols.push_back(sym);
                     return id;
                 }
 
@@ -254,7 +276,7 @@ namespace frontend {
                     return { stmt_type::expr, static_cast<uint8_t>(e_id.type), e_id.index };
                 }
                 stmt_id add_decl_stmt(auto&& d) {
-                    auto d_id = add_expr(d);
+                    auto d_id = add_decl(d);
                     return { stmt_type::decl, static_cast<uint8_t>(d_id.type), d_id.index };
                 }
 
@@ -410,12 +432,23 @@ namespace frontend {
                     }
                 }
 
+                template<class Self, class F>
+                auto visit_block(this Self& self, block_id id, F&& visitor) {
+                    if(id.error) {
+                        return visitor.visit_error(id);
+                    } else {
+                        return std::invoke(std::forward<F>(visitor), self._block[id.index]);
+                    }
+                }
+
+
                 fn_param add_params(std::span<const param> params) {
                     auto off = this->params.size();
                     auto len = params.size();
                     this->params.append_range(params);
                     return fn_param { off, len };
                 }
+
                 node_span<expr_id> add_expr_seq(std::span<const expr_id> seq) {
                     auto off = this->expr_seqs.size();
                     auto len = seq.size();
@@ -429,12 +462,24 @@ namespace frontend {
                     this->stmt_seqs.append_range(seq);
                     return { off, len };
                 }
+
+                node_span<symbol_id> add_symbol_seq(std::span<const symbol_id> seq) {
+                    auto off = this->symbol_seqs.size();
+                    auto len = seq.size();
+                    this->symbol_seqs.append_range(seq);
+                    return { off, len };
+                }
+
                 std::span<const expr_id> get_sequence(node_span<expr_id> seq) const {
                     return std::span<const expr_id>(this->expr_seqs).subspan(seq.off, seq.count);
                 }
                 std::span<const stmt_id> get_sequence(node_span<stmt_id> seq) const {
                     return std::span<const stmt_id>(this->stmt_seqs).subspan(seq.off, seq.count);
                 }
+                std::span<const symbol_id> get_sequence(node_span<symbol_id> seq) const {
+                    return std::span<const symbol_id>(this->symbol_seqs).subspan(seq.off, seq.count);
+                }
+                
             };
     }
 }

@@ -106,6 +106,28 @@ namespace frontend {
                     sub_indent();
                 } sub_indent();
             }
+            void operator()(const let_decl& decl) {
+                write_indent(); std::println("[let declaration]");
+                add_indent(); {
+                    write_indent(); std::println("name: {}", decl.name);
+                    write_indent(); std::print("type:");
+                    if(!decl.type.is_reserved()) {
+                        std::println(" {}:{}", static_cast<uint8_t>(decl.type.kind), decl.type.index);
+                    } else {
+                        std::println("unspecified");
+                    }
+                    write_indent(); std::print("init:");
+                    if(decl.init == reserved_expr_id()) {
+                        std::println("unspecified");
+                    } else {
+                        std::println("");
+                        add_indent();
+                        arena.visit(decl.init, *this);
+                        sub_indent();
+                    }
+                }
+                sub_indent();
+            }
             void operator()(const block& b) {
                 auto range = arena.get_sequence(b.body);
                 write_indent(); std::println("[block]");
@@ -161,6 +183,47 @@ namespace frontend {
                     std::println("{}:{}", static_cast<uint8_t>(e.member.type), e.member.index);
                 }
             }
+            void operator()(const if_expr& e){
+                write_indent(); std::println("[if]");
+                add_indent();
+                write_indent(); std::println("cond:");
+                add_indent();
+                    arena.visit(e.cond, *this);
+                sub_indent();
+                write_indent(); std::println("then branch:");
+                add_indent();
+                    arena.visit_block(e.body, *this);
+                sub_indent();
+                if(e.else_branch) {
+                    write_indent(); std::println("else branch:");
+                    add_indent();
+                        arena.visit(*e.else_branch, *this);
+                    sub_indent();
+                }
+                sub_indent();
+            }
+            void operator()(const while_expr& e){
+                write_indent(); std::println("[while]");
+                add_indent();
+                write_indent(); std::println("cond:");
+                add_indent();
+                    arena.visit(e.cond, *this);
+                sub_indent();
+                write_indent(); std::println("body:");
+                add_indent();
+                    arena.visit_block(e.body, *this);
+                sub_indent();
+                sub_indent();
+            }
+            void operator()(const loop_expr& e){
+                write_indent(); std::println("[loop]");
+                add_indent();
+                write_indent(); std::println("body:");
+                add_indent();
+                    arena.visit_block(e.body, *this);
+                sub_indent();
+                sub_indent();
+            }
             void operator()(const name_expr& n) {
                 write_indent(); std::println("[name]");
             }
@@ -189,7 +252,7 @@ namespace frontend {
                     write_indent(); std::println("op: {}", static_cast<uint8_t>(e.op));
                     write_indent(); std::println("operand: {}", e.operand);
                     add_indent();
-                        write_indent(); arena.visit(e.operand, *this);
+                        arena.visit(e.operand, *this);
                     sub_indent();
                 sub_indent();
             }

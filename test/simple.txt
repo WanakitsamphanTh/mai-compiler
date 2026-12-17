@@ -11,6 +11,16 @@ fn h() -> ! {
 }
 
 fn main() -> () {
+    let x: i64
+    if x < 0 {
+        f(x)
+    } else {
+        g(x)
+    }
+    while !g() {
+        f(x)
+    }
     fib(0)
+    --x
     println(x.do_something(1),2,3)
 }

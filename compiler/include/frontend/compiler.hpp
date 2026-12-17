@@ -1,11 +1,15 @@
 #pragma once
+#include "ast/def.hpp"
+#include "ast/scope.hpp"
 #include "frontend/ast/arena.hpp"
 #include "frontend/lexer.hpp"
 #include "frontend/parser.hpp"
 #include "frontend/ast.hpp"
 #include "frontend/def.hpp"
+#include "frontend/resolver.hpp"
 #include "memory.hpp"
 #include "parser.hpp"
+#include "resolver.hpp"
 #include "string_view"
 #include <expected>
 #include <cstdint>
@@ -24,7 +28,8 @@ namespace frontend {
             lexer,
             lexer_output,
             parser,
-            parser_output
+            parser_output,
+            resolver
         >;
 
     struct translation_unit {
@@ -42,6 +47,7 @@ namespace frontend {
         std::vector<ast::stmt_id> stmt_seq;
         std::vector<ast::param> params;
         std::vector<size_t> line_pos;
+        std::vector<ast::symbol_id> sym_id_seq;
         std::string string;
     };
 
@@ -54,7 +60,8 @@ namespace frontend {
     using compiler_error
         = std::variant<
             lexer_error,
-            parser_error
+            parser_error,
+            resolver_error
         >;
     
     struct diagnostic_info {

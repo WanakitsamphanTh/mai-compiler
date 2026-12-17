@@ -25,7 +25,7 @@ impl<T, 'r> List[T, 'r] {
         = match self.next {
             nil -> {}
             some(next) -> {
-                next := drop(next)       // drop the object and invalidate the pointer
+                let next = drop(next)       // drop the object and invalidate the pointer
                 free(next)               // release the pointer
             }   
         }
@@ -33,10 +33,10 @@ impl<T, 'r> List[T, 'r] {
 
 fn main() {
     region r {
-        let x = new<r> own List.<i64>(0)
-        let y = List.<i64>(1)
+        let x = new own 'r List::<i64>(0)
+        let y = List::<i64>(1)
         x.append(y)                 // move from stack
-        let z = new<heap> own List.<i64>(0)
+        let z = new own 'heap List::<i64>(0)
         x.append_move(z)            // move from heap
         
         drop(x)

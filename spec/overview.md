@@ -40,14 +40,14 @@ class Eval {
 ```
 
 # Generics
-Generics are declared with `<...>` following the declaration keywords. Instantiation in non-expression context uses the same symbol while in expression context, generic must be preceded by a dot `.`
+Generics are declared with `<...>` following the declaration keywords. Instantiation in non-expression context uses the same symbol while in expression context, generic must be preceded by a dot `::`
 ```
 data<T,'r> vector {
     len: usize
     cap: usize
     buf: Maybe<[&'r own]MaybeUninit<T>>
 }
-let vec = vector.<i64, 'heap>.new()
+let vec = vector::<i64, 'heap>::new()
 ```
 A generic types cannot inherit bound/free property from their type parameters.
 ```
@@ -89,7 +89,7 @@ A scope can have any number of deferred statements to ensure no resource leaks a
 ```
 region r {
     for x in arr {
-        obj := new<r> own Obj{x}
+        obj := new 'r own Obj{x}
         defer drop(obj)
         do_something(&obj)
     }
@@ -173,5 +173,10 @@ true, false
 - Effect (?)
 - Linear/Affine type system
 - Regional Memory Management
-- Stack by default, Explicit unique pointers/ARC pointers via reference semantics
+- labelled loop, break, continue
+- conditional break, continue
+- Stack by default, Explicit built-in unique pointers/ARC pointers via reference semantics
+- SOA support
+- function contract
+- unsafe
 - pattern matching  

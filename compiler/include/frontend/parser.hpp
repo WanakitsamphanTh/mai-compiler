@@ -169,6 +169,7 @@ namespace frontend {
         auto parse_global() -> ast::decl_id;
         auto parse_fn() -> ast::decl_id;
         auto parse_fn_parameter() -> ast::fn_param;
+        auto parse_let() -> ast::decl_id;
         auto parse_data() -> ast::decl_id;
         auto parse_struct_def() -> ast::decl_id;
         auto parse_enum_def() -> ast::decl_id;
@@ -184,6 +185,10 @@ namespace frontend {
         auto parse_block() -> ast::block_id;
         auto parse_stmt() -> ast::stmt_id;
         auto parse_assignment() -> ast::stmt_id;
+
+        auto parse_if() -> ast::expr_id;
+        auto parse_while() -> ast::expr_id;
+        auto parse_loop() -> ast::expr_id;
 
         auto parse_binary(uint32_t) -> ast::expr_id;
         auto parse_unary() -> ast::expr_id;

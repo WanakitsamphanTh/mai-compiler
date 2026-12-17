@@ -18,7 +18,7 @@ namespace frontend {
         };
         
         struct symbol_name {
-            symbol sym;
+            uint32_t string_id;
         };
         
         struct accessed_name {

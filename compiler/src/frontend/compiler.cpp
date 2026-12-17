@@ -68,6 +68,12 @@ namespace frontend {
                 unit.phase.emplace<parser_output>(std::move(output));
                 std::println(stderr, "Finished parsing");
             }
+            if(std::holds_alternative<parser_output>(unit.phase)) {
+                auto& ctx = std::get<parser_output>(unit.phase);
+                resolver _resolver(*this, i, std::move(ctx));
+                unit.phase.emplace<resolver>(std::move(_resolver));
+                std::println(stderr, "Entered resolver {}", strings.string(unit.name_id));
+            }
         }
     }
 
@@ -97,17 +103,21 @@ namespace frontend {
             } else if constexpr(std::is_same_v<T, parser>) {
                 auto& ctx = variant.get_ctx();
                 std::println("[Parsing] Number of tokens: {}", ctx.tokens.size());
+                int i = 0;
                 for(auto& token: ctx.tokens) {
-                    std::println("{}", token);
+                    std::println("[{}] {}", i, token);
                 }
             } else if constexpr(std::is_same_v<T, parser_output>) {
                 std::println("[Parsing] Number of tokens: {}", variant.tokens.size());
+                int i = 0;
                 for(auto& token: variant.tokens) {
-                    std::println("{}", token);
+                    std::println("[{}] {}", i, token);
+                    i++;
                 }
                 std::println("AST: ");
                 for(auto& decl: variant.globals) {
                     std::println("{}", decl);
+                    i++;
                 }
                 auto debugger = ast::node_debug<ast::debug_type::flat>(this->ast_arena);
                 for(auto& decl: variant.globals) {
@@ -135,16 +145,29 @@ namespace frontend {
                 switch(err.type) {
                     case parser_error_type::invalid_token: {
                         std::println("invalid token : {}", err.token_index);
+                        break;
                     }
                     case parser_error_type::unexpected_token: {
-                        std::println("unexpected {} at index {}", err.ctx.expected, err.token_index);
+                        std::println("expected {} at index {}", err.ctx.expected, err.token_index);
+                        break;
                     }
-                    case parser_error_type::unimplemented:
+                    case parser_error_type::unimplemented: {
                         std::println("unimplemented at {}", err.ctx.where);
+                        break;
+                    }
                     default: std::println("unknown parser error");
                 }
-            }
-            else {
+            } else if constexpr(std::is_same_v<resolver_error, T>) {
+                write_indent();
+                switch(err.type) {
+                    case resolver_error_type::unimplemented:{
+                        const auto& e = err.ctx.unimplemented;
+                        std::println("unimplemented {} at {}", e.info, e.where);
+                        break;
+                    }
+                    default: std::println("unknown resolver error");
+                }
+            } else {
                 std::println("unknown error");
             }
         };

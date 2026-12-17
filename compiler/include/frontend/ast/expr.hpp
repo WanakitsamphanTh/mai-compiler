@@ -68,16 +68,16 @@ namespace frontend {
         };
         struct if_expr {
             expr_id cond;
-            block body;
-            std::optional<block> else_branch;
+            block_id body;
+            std::optional<expr_id> else_branch;
         };
         struct while_expr {
             expr_id cond;
-            block body;
+            block_id body;
             std::optional<symbol> label;
         };
         struct loop_expr {
-            block body;
+            block_id body;
             std::optional<symbol> label;
         };
         struct for_expr {
